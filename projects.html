@@ -13,7 +13,7 @@
     <meta property="og:description" content="Projects by Rohan Hejmadi — a collection of things built by a student developer interested in security and mathematics.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://rohanhejmadi.com/projects.html">
-    <link rel="stylesheet" href="assets/styles.css?v=6">
+    <link rel="stylesheet" href="assets/styles.css?v=8">
     <style>
         .project-card--photo {
             position: relative;
@@ -87,6 +87,30 @@
             border-color: rgba(255,255,255,1);
         }
 
+        .project-card--algorithms {
+            position: relative;
+            overflow: hidden;
+            border-color: rgba(255,255,255,1);
+            background: transparent;
+        }
+
+        .project-card--algorithms .project-card-bg {
+            background-image: url('assets/algorithms-cover.jpg');
+        }
+
+        .project-card--algorithms .project-label,
+        .project-card--algorithms h2,
+        .project-card--algorithms .btn {
+            position: relative;
+            z-index: 2;
+        }
+
+        .project-card--algorithms h2,
+        .project-card--algorithms .project-label {
+            text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+            color: rgba(255, 255, 255, 1);
+        }
+
     </style>
 </head>
 <body>
@@ -126,6 +150,13 @@
                 <p class="project-label" style="position: absolute; top: 1rem; right: 1rem; margin: 0; z-index: 2;">02</p>
                 <h2>Games</h2>
                 <a href="games.html" class="btn" style="margin-top: auto;">View</a>
+            </div>
+
+            <div class="project-card project-card--algorithms">
+                <div class="project-card-bg"></div>
+                <p class="project-label" style="position: absolute; top: 1rem; right: 1rem; margin: 0; z-index: 2;">03</p>
+                <h2>Algorithms</h2>
+                <a href="algorithms.html" class="btn" style="margin-top: auto;">View</a>
             </div>
 
         </div>

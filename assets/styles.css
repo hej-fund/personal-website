@@ -411,7 +411,8 @@ body {
     border-color: rgba(255, 255, 255, 0.15);
 }
 
-.project-card--photo:hover {
+.project-card--photo:hover,
+.project-card--algorithms:hover {
     border-color: rgba(255,255,255,1);
 }
 
@@ -920,7 +921,8 @@ body {
 
 /* Project card looks, copied from projects.html so the pulled-in cards match */
 .mobile-section .project-card--photo,
-.mobile-section .project-card--games {
+.mobile-section .project-card--games,
+.mobile-section .project-card--algorithms {
     position: relative;
     overflow: hidden;
     border-color: rgba(255, 255, 255, 1);
@@ -938,6 +940,10 @@ body {
     background-image: url('photo-cover.jpg');
 }
 
+.mobile-section .project-card--algorithms .project-card-bg {
+    background-image: url('algorithms-cover.jpg');
+}
+
 .mobile-section .project-card--games .project-card-bg {
     background-image: url('games-cover.jpg');
     background-size: 180%;
@@ -948,15 +954,20 @@ body {
 .mobile-section .project-card--photo .btn,
 .mobile-section .project-card--games .project-label,
 .mobile-section .project-card--games h2,
-.mobile-section .project-card--games .btn {
+.mobile-section .project-card--games .btn,
+.mobile-section .project-card--algorithms .project-label,
+.mobile-section .project-card--algorithms h2,
+.mobile-section .project-card--algorithms .btn {
     position: relative;
     z-index: 2;
 }
 
 .mobile-section .project-card--photo h2,
 .mobile-section .project-card--games h2,
+.mobile-section .project-card--algorithms h2,
 .mobile-section .project-card--photo .project-label,
-.mobile-section .project-card--games .project-label {
+.mobile-section .project-card--games .project-label,
+.mobile-section .project-card--algorithms .project-label {
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
 }
 

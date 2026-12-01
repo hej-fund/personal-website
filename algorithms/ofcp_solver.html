@@ -1,0 +1,2003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OFCP Solver</title>
+    <meta name="description" content="Open Face Chinese Poker solver: drag cards onto the board and find the best non-fouling arrangement.">
+    <link rel="icon" href="ofcp-favicon.svg?v=2" type="image/svg+xml">
+    <link rel="canonical" href="https://rohanhejmadi.com/algorithms/ofcp_solver.html">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #000000;
+            --panel: #25282c;
+            --slot: #23262a;
+            --slot-line: #3d4046;
+            --text: #eceef1;
+            --muted: #9a9ea6;
+            --yellow: #fcc932;
+            --red: #d8372e;
+            --green: #1f9a52;
+            --purple: #6b3fd4;
+            --gold-line: #6f6440;
+            --lw: 128px;          /* row label column */
+            --cw: 84px;           /* board card width (same for both players) */
+        }
+
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+
+        html, body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* background layer: faint red neon card outlines on black (body stays transparent so the
+           layer shows between the page's black root background and the content) */
+        body { background: transparent; }
+
+        .neon-bg {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            pointer-events: none;
+            opacity: 0.32;
+        }
+
+        /* title: "OFCP SOLVER" spelled on cards, suits in rotation s h d c */
+        .title-cards {
+            margin: 0;
+            display: flex;
+            gap: 14px;
+            --cw: 34px;
+        }
+
+        .tc-word { display: flex; gap: 4px; }
+        .card.tcard { cursor: default; }
+
+        button { font: inherit; color: inherit; }
+
+        /* ── Top bar ── */
+        .topbar {
+            position: relative;
+            min-height: 72px;
+            display: grid;
+            place-items: center;
+            --edge: 16px;          /* corner buttons: same gap from the top and from the side */
+        }
+
+        .topbar .back { position: fixed; top: var(--edge); left: var(--edge); z-index: 400; }   /* pinned like Reset */
+        .topbar .top-actions { position: fixed; top: var(--edge); right: var(--edge); z-index: 400; }   /* pinned while scrolling */
+
+        .back {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: #2b2e33;
+            display: grid;
+            place-items: center;
+            color: var(--text);
+        }
+
+        .back svg { width: 18px; height: 18px; }
+
+        .title {
+            margin: 0;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            font-size: 1.9rem;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+
+        .top-actions { display: flex; gap: 8px; }
+
+        .pill {
+            border: 0;
+            border-radius: 7px;
+            padding: 6px 12px;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            cursor: pointer;
+            background: #2f3237;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .pill.on-yellow { background: var(--yellow); color: #1c1d20; }
+        .pill.red, .pill.red:hover { background: var(--red); color: #111 !important; }
+        .pill.green, .pill.green:hover { background: var(--green); color: #111 !important; }
+        .pill.orange, .pill.orange:hover { background: #ff9a2e; color: #111 !important; }
+        .pill.fl { box-shadow: inset 0 0 0 2px #4a3a7a; color: #9d8ad8; background: transparent; }
+        .pill.fl.on { background: var(--purple); box-shadow: none; color: #111; }
+        .pill.esc { box-shadow: inset 0 0 0 2px #7a6a2c; color: #e3c25a; background: transparent; }
+        .pill.esc.on { background: var(--yellow); box-shadow: none; color: #111; }
+        .pill:disabled { opacity: 0.5; cursor: progress; }
+
+        /* ── Layout ── */
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 32px;
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 0 20px 40px;
+            align-items: start;
+        }
+
+        /* ── Players ── */
+        .player-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 10px 0 8px;
+            min-height: 34px;
+        }
+
+        .player-head .name {
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-size: 1.55rem;
+            font-weight: 700;
+        }
+
+        .player-head .score {
+            font-size: 1.3rem;
+            font-weight: 700;
+        }
+
+        .score.pos { color: #3fcf6d; }
+        .score.neg { color: #f0776c; }
+
+        .player-head .right {
+            margin-left: auto;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .board { display: grid; gap: 10px; }
+
+        .row {
+            display: grid;
+            grid-template-columns: var(--lw) 1fr var(--lw);
+            align-items: center;
+            gap: 10px;
+        }
+
+        .row-label {
+            text-align: right;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 400;
+            color: #c4c7cc;
+            font-size: 1.05rem;
+            line-height: 1.15;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 5px;
+        }
+
+        .badge {
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            font-size: 1.05rem;
+            border-radius: 5px;
+            padding: 4px 8px 3px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            min-width: 2.4em;
+        }
+
+        /* play style: bottom right corner */
+        .modes {
+            position: fixed;
+            right: 16px;
+            bottom: 16px;
+            z-index: 400;
+            display: flex;
+            gap: 4px;
+            padding: 4px;
+            border-radius: 10px;
+            background: #2b2e33;
+        }
+
+        .modes button {
+            border: 0;
+            border-radius: 7px;
+            padding: 6px 12px;
+            background: transparent;
+            color: var(--muted);
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+
+        /* safe = green, balanced = yellow, aggressive = red, only on the picked one */
+        .modes [data-mode="safe"].on { background: var(--green); color: #111; }
+        .modes [data-mode="balanced"].on { background: var(--yellow); color: #111; }
+        .modes [data-mode="aggressive"].on { background: var(--red); color: #111; }
+
+        .badge.roy { background: var(--yellow); color: #1c1d20; }
+        .badge.foul { background: var(--red); color: #fff; letter-spacing: 0.04em; }
+
+        .cards {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+        }
+
+        .bar {
+            width: 5px;
+            height: calc(var(--cw) * 1.25);
+            border-radius: 3px;
+            justify-self: start;
+        }
+
+        .bar.win { background: var(--green); }
+        .bar.lose { background: var(--red); }
+        .bar.tie { background: #5b5f66; }
+
+        /* ── Cards ── */
+        .card, .slot {
+            position: relative;
+            width: var(--cw);
+            height: calc(var(--cw) * 1.36);
+            border-radius: calc(var(--cw) * 0.1);
+            flex: none;
+        }
+
+        .slot {
+            border: 2px dashed var(--slot-line);
+            background: var(--slot);
+        }
+
+        .card {
+            container-type: inline-size;
+            overflow: hidden;
+            color: #fff;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            cursor: grab;
+        }
+
+        .card.s { background: linear-gradient(180deg, #4a4d54 0%, #33363c 55%, #2a2c31 100%); }
+        .card.h { background: linear-gradient(180deg, #f0564b 0%, #dc3d33 55%, #c8322a 100%); }
+        .card.d { background: linear-gradient(180deg, #4386f2 0%, #2c6fe0 55%, #235fca 100%); }
+        .card.c { background: linear-gradient(180deg, #2fb86a 0%, #219f57 55%, #1a8a4b 100%); }
+        .card.j { background: linear-gradient(180deg, #9156f2 0%, #7a3fe4 55%, #6831cc 100%); }
+        .card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 4px rgba(0, 0, 0, 0.18), 0 2px 5px rgba(0, 0, 0, 0.35); }
+
+        .card .rk {
+            position: absolute;
+            left: 7%;
+            top: -1%;
+            font-size: 64cqw;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: -0.03em;
+        }
+
+        .card .rk.ten { letter-spacing: 0.02em; }   /* same size and weight as the other ranks */
+        .card.j .rk.jicon { font-family: 'Great Vibes', cursive; font-weight: 400; font-size: 46cqw; top: 6%; left: 11%; letter-spacing: 0; }
+
+        .card .st {
+            position: absolute;
+            right: 6%;
+            bottom: 5%;
+            width: 58%;
+            fill: #fff;
+        }
+
+        .card .dot {
+            position: absolute;
+            top: 6%;
+            right: 7%;
+            width: 12cqw;
+            height: 12cqw;
+            border-radius: 50%;
+            background: #f5c02d;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+        }
+
+        .card .jk {
+            position: absolute;
+            left: 9%;
+            bottom: 4%;
+            font-family: 'Great Vibes', cursive;
+            font-weight: 400;
+            font-size: 24cqw;
+            line-height: 1;
+        }
+
+        .card.selected { box-shadow: 0 0 0 3px var(--yellow); }
+
+        /* set card: yellow dot top right (marker only) */
+        .card .lock {
+            position: absolute;
+            top: 6%;
+            right: 7%;
+            width: 14cqw;
+            height: 14cqw;
+            border-radius: 50%;
+            background: var(--yellow);
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+            z-index: 2;
+        }
+
+        .card.locked { cursor: default; }
+
+        .pill.lock { background: var(--yellow); color: #111; }
+        .card.discard { opacity: 0.35; }
+
+        .ghost {
+            position: fixed;
+            z-index: 1000;
+            pointer-events: none;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        .drop-hover { outline: 2px solid var(--yellow); outline-offset: 2px; border-radius: 8px; }
+
+        /* ── Escalator ── */
+        .escalator {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;     /* yellow box and the 8 slots evenly spaced */
+            margin: 16px 0 8px;
+            padding: 8px;
+            border: 2px solid var(--gold-line);
+            border-radius: 16px;
+            background: #26282c;
+            --cw: 46px;
+        }
+
+        .esc-mult {
+            background: var(--yellow);
+            color: #1c1d20;
+            border-radius: 12px;
+            padding: 6px 10px 8px;
+            text-align: center;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            line-height: 1;
+            flex: none;
+            width: 96px;
+        }
+
+        .esc-mult b { display: block; font-size: 2.1rem; font-weight: 800; }
+
+        .esc-slots {
+            display: contents;
+        }
+
+        .esc-slots .slot {
+            display: grid;
+            place-items: center;
+            color: #5b5f66;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            font-size: 1.1rem;
+            border-color: #3a3d43;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .esc-slots .slot.next { border-color: #e56b62; color: #e56b62; }
+
+        /* faint outline of the card that belongs in each slot, once a suit is picked */
+        .esc-slots .slot.sil {
+            display: block;
+            container-type: inline-size;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+        }
+
+        .esc-slots .slot.sil .rk {
+            position: absolute;
+            left: 8%;
+            top: 0;
+            font-size: 52cqw;
+            line-height: 1;
+        }
+
+        .esc-slots .slot.sil .st {
+            position: absolute;
+            right: 8%;
+            bottom: 7%;
+            width: 46%;
+            fill: currentColor;
+        }
+        .esc-slots .card { background: #81858c; color: #1e2023; box-shadow: none; }
+        .esc-slots .card .st { fill: #1e2023; }
+        .esc-slots .card.used { cursor: default; }
+
+        /* ── Hand tray ── */
+        .tray-wrap { margin: 18px calc(var(--lw) + 10px) 0; }   /* same side gaps as the card rows, so it is centred under them */
+
+        .tray-label {
+            display: flex;
+            justify-content: space-between;
+            color: var(--muted);
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 600;
+            font-size: 1rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+
+        .tray {
+            --cw: 60px;
+            justify-content: center;
+            min-height: calc(60px * 1.36 + 16px);
+            border: 2px dashed var(--slot-line);
+            border-radius: 12px;
+            padding: 6px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .result {
+            margin-top: 10px;
+            min-height: 1.4em;
+            color: var(--muted);
+            font-weight: 600;
+            font-size: 0.98rem;
+        }
+
+        .result.good { color: #e9e2b8; }
+        .result.bad { color: #f0776c; }
+
+        /* ── Card picker (opens from an empty box or the hand bar) ── */
+        .picker {
+            position: fixed;
+            inset: 0;
+            z-index: 500;
+            background: rgba(0, 0, 0, 0.6);
+            display: grid;
+            place-items: center;
+            padding: 16px;
+        }
+
+        .pool {
+            background: var(--panel);
+            border-radius: 16px;
+            padding: 14px;
+            width: min(1080px, 100%);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+
+        .slot, .tray { cursor: pointer; }
+
+        @media (max-width: 700px) {
+            .pool-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+        }
+
+        .pool-grid {
+            display: grid;
+            grid-template-columns: repeat(13, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        .pool-grid + .pool-grid { margin-top: 8px; }
+
+        .pool .card, .pool .slot {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1.36;
+            border-radius: 7px;
+        }
+
+        .pool .slot { border-width: 1px; opacity: 0.6; }
+
+        @media (max-width: 960px) {
+            .layout { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 0 14px 40px; }
+            .topbar { --edge: 12px; }
+            .topbar { padding-top: 54px; padding-bottom: 6px; }
+            .title-cards { --cw: min(30px, calc((100vw - 64px) / 11)); gap: 10px; }
+            .tc-word { gap: 3px; }
+            :root {
+                --lw: 64px;
+                --cw: min(84px, calc((100vw - 28px - 2 * var(--lw) - 20px - 24px) / 5));
+            }
+            .escalator { --cw: calc((100vw - 28px - 96px - 66px) / 8); }
+            .row-label { font-size: 1rem; }
+            .title { font-size: 1.5rem; }
+            .pill { font-size: 0.85rem; padding: 5px 8px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- background: black with faint red neon card outlines -->
+<svg class="neon-bg" aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+    <defs>
+        <filter id="neon-glow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+    </defs>
+    <g fill="none" stroke="#ff2d3d" stroke-width="2" vector-effect="non-scaling-stroke" filter="url(#neon-glow)"
+       font-family="'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="700">
+        <g transform="translate(120 170) rotate(-18) scale(1.0)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">A</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/>
+        </g>
+        <g transform="translate(285 545) rotate(12) scale(0.85)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">K</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/>
+        </g>
+        <g transform="translate(95 870) rotate(-8) scale(1.1)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">Q</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 1.8 21 12l-9 10.2L3 12z"/>
+        </g>
+        <g transform="translate(430 95) rotate(24) scale(0.7)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">J</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/>
+        </g>
+        <g transform="translate(1480 150) rotate(16) scale(1.0)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="1.5">10</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/>
+        </g>
+        <g transform="translate(1345 495) rotate(-14) scale(0.9)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">A</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/>
+        </g>
+        <g transform="translate(1505 850) rotate(8) scale(1.15)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">K</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 1.8 21 12l-9 10.2L3 12z"/>
+        </g>
+        <g transform="translate(1175 925) rotate(-22) scale(0.75)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">Q</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/>
+        </g>
+        <g transform="translate(995 70) rotate(-10) scale(0.6)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">9</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/>
+        </g>
+        <g transform="translate(640 950) rotate(7) scale(0.62)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">7</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/>
+        </g>
+        <g transform="translate(40 480) rotate(20) scale(0.7)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">J</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 1.8 21 12l-9 10.2L3 12z"/>
+        </g>
+        <g transform="translate(1580 600) rotate(-6) scale(0.75)">
+            <rect x="-60" y="-84" width="120" height="168" rx="12"/>
+            <text x="-51.6" y="-16.6" font-size="77" letter-spacing="-2.3">8</text>
+            <path transform="translate(-16.8 6) scale(2.9)" stroke-width="0.69" d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/>
+        </g>
+    </g>
+</svg>
+
+<header class="topbar">
+    <a class="back" href="../algorithms.html" aria-label="Back" onclick="if (document.referrer.indexOf(location.origin) === 0 && history.length > 1) { history.back(); return false; }">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>
+    </a>
+    <h1 class="title-cards" id="title" aria-label="OFCP Solver"></h1>
+    <div class="top-actions">
+        <button class="pill esc on" id="esc-toggle">Escalator</button>
+        <button class="pill red" id="reset">Reset</button>
+    </div>
+</header>
+
+<main class="layout">
+    <section>
+        <div id="opp"></div>
+        <div class="escalator" id="escalator"></div>
+        <div id="me"></div>
+        <div class="tray-wrap">
+            <div class="tray-label"><span>Hand</span><span id="tray-count"></span></div>
+            <div class="tray" id="tray" data-drop="hand"></div>
+        </div>
+        <div class="result" id="result"></div>
+    </section>
+
+</main>
+
+<div class="modes" id="modes">
+    <button data-mode="safe">Safe</button>
+    <button data-mode="balanced" class="on">Balanced</button>
+    <button data-mode="aggressive">Aggressive</button>
+</div>
+
+<div class="picker" id="picker" hidden>
+    <div class="pool" id="pool"></div>
+</div>
+
+<script>
+(function () {
+    // ─────────────────────────── cards ───────────────────────────
+    // ids 0–51: suit * 13 + (rank − 2), suits s h d c; ids 52, 53: jokers
+    const SUITS = ['s', 'h', 'd', 'c'];
+    const SIZE = { top: 3, mid: 5, bot: 5 };
+    const ROWS = ['top', 'mid', 'bot'];
+    const isJoker = id => id >= 52;
+    const rankOf = id => (id % 13) + 2;
+    const suitOf = id => Math.floor(id / 13);
+    const rankChar = r => ({ 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' })[r] || String(r);
+
+    const SUIT_SVG = {
+        s: '<path d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/>',
+        h: '<path d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/>',
+        d: '<path d="M12 1.8 21 12l-9 10.2L3 12z"/>',
+        c: '<path d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/>',
+        star: '<path d="M12 1.8L14.47 9.4L22.46 9.4L16 14.1L18.47 21.7L12 17L5.53 21.7L8 14.1L1.54 9.4L9.53 9.4Z"/>',
+    };
+
+    // title: each letter on a card, suits rotating spades, hearts, diamonds, clubs
+    (function () {
+        let k = 0;
+        document.getElementById('title').innerHTML = 'OFCP SOLVER'.split(' ').map(word =>
+            '<span class="tc-word">' + [...word].map(ch => {
+                const s = SUITS[k++ % 4];
+                return `<span class="card ${s} tcard"><span class="rk">${ch}</span><svg class="st" viewBox="0 0 24 24">${SUIT_SVG[s]}</svg></span>`;
+            }).join('') + '</span>').join('');
+    })();
+
+    // ─────────────────────────── state ───────────────────────────
+    const emptyBoard = () => ({ top: [null, null, null], mid: [null, null, null, null, null], bot: [null, null, null, null, null] });
+    const state = {
+        board: { opp: emptyBoard(), me: emptyBoard() },
+        hand: [],
+        escOn: true,
+        escSuit: 0,                         // escalator is always spades
+        esc: Array(8).fill(null),           // escalator slots for ranks 2–9 of that suit
+        fl: { opp: false, me: false },
+        sel: null,
+        marked: new Set(),                  // cards just placed by Best Hand (yellow dot)
+        discards: new Set(),
+        locked: new Set(),                  // cards locked in from earlier hands (red dot)
+        dead: new Set(),                    // discards from locked hands: known, out of the deck
+        street: { opp: 0, me: 0 },          // which hand each player is on (0 = first, 5 cards; 5 = done)
+        waiting: { opp: false, me: false }, // locked this hand, waiting for the other player
+        relock: new Set(),                  // cards unlocked with their dot: Lock puts them back
+        mode: 'balanced',                   // safe / balanced / aggressive
+        result: { text: '', kind: '' },
+        solving: false,
+    };
+
+    // escalator multiplier: 1 + the unbroken run of cards from the 2 (2, 3 and 5 → ×3)
+    function escMult() {
+        if (!state.escOn) return 1;
+        let n = 0;
+        while (n < 8 && escFilled(n)) n++;
+        return 1 + n;
+    }
+
+    // ─────────────────────────── hand evaluation ───────────────────────────
+    function evalReal(ids) {
+        const cnt = {};
+        ids.forEach(id => { const r = rankOf(id); cnt[r] = (cnt[r] || 0) + 1; });
+        const g = Object.keys(cnt).map(r => [+r, cnt[r]]).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+        let cat, tb = g.map(x => x[0]);
+        if (ids.length === 5) {
+            const flush = ids.every(id => suitOf(id) === suitOf(ids[0]));
+            let sh = 0;
+            if (g.length === 5) {
+                if (tb[0] - tb[4] === 4) sh = tb[0];
+                else if (tb[0] === 14 && tb[1] === 5 && tb[4] === 2) sh = 5;
+            }
+            if (sh && flush) { cat = 8; tb = [sh]; }
+            else if (g[0][1] === 4) cat = 7;
+            else if (g[0][1] === 3 && g[1][1] === 2) cat = 6;
+            else if (flush) cat = 5;
+            else if (sh) { cat = 4; tb = [sh]; }
+            else if (g[0][1] === 3) cat = 3;
+            else if (g[0][1] === 2 && g[1][1] === 2) cat = 2;
+            else if (g[0][1] === 2) cat = 1;
+            else cat = 0;
+        } else {
+            cat = g[0][1] === 3 ? 3 : g[0][1] === 2 ? 1 : 0;
+        }
+        let v = cat;
+        for (let i = 0; i < 5; i++) v = v * 16 + (tb[i] || 0);
+        return { v, cat, tb };
+    }
+
+    // value code only (same v as evalReal) for real cards a[0..n-1], n = 3 or 5; no allocation
+    const RCNT = new Int8Array(15), GR = new Int32Array(5), GC = new Int32Array(5);
+    function evalV(a, n) {
+        let flush = true, mask = 0;
+        const s0 = (a[0] / 13) | 0;
+        for (let i = 0; i < n; i++) {
+            const id = a[i], r = id % 13 + 2;
+            RCNT[r]++; mask |= 1 << r;
+            if (((id / 13) | 0) !== s0) flush = false;
+        }
+        let g = 0;                                   // ranks by count (desc), then rank (desc)
+        for (let r = 14; r >= 2; r--) if (mask & (1 << r)) {
+            const c = RCNT[r]; RCNT[r] = 0;
+            let j = g++;
+            while (j > 0 && GC[j - 1] < c) { GC[j] = GC[j - 1]; GR[j] = GR[j - 1]; j--; }
+            GC[j] = c; GR[j] = r;
+        }
+        let cat;
+        if (n === 5) {
+            let sh = 0;
+            if (g === 5) {
+                if (GR[0] - GR[4] === 4) sh = GR[0];
+                else if (GR[0] === 14 && GR[1] === 5 && GR[4] === 2) sh = 5;
+            }
+            if (sh && flush) return 8 * 1048576 + sh * 65536;
+            if (GC[0] === 4) cat = 7;
+            else if (GC[0] === 3 && GC[1] === 2) cat = 6;
+            else if (flush) cat = 5;
+            else if (sh) return 4 * 1048576 + sh * 65536;
+            else if (GC[0] === 3) cat = 3;
+            else if (GC[0] === 2 && GC[1] === 2) cat = 2;
+            else if (GC[0] === 2) cat = 1;
+            else cat = 0;
+        } else {
+            cat = GC[0] === 3 ? 3 : GC[0] === 2 ? 1 : 0;
+        }
+        let v = cat;
+        for (let i = 0; i < 5; i++) v = v * 16 + (i < g ? GR[i] : 0);
+        return v;
+    }
+    // { v, cat, tb } from a value code (tb = the non-zero rank digits, exactly what evalReal returns)
+    function evalFromV(v) {
+        const tb = [];
+        for (let sh = 16; sh >= 0; sh -= 4) { const d = (v >> sh) & 15; if (!d) break; tb.push(d); }
+        return { v, cat: (v / 1048576) | 0, tb };
+    }
+
+    const evalCache = new Map();
+    const EVA = new Int32Array(5), KEY = new Int32Array(5), JV1 = new Int32Array(26), JV2 = new Int32Array(338);
+    // best hand a row can make; jokers become whichever (non-duplicate) cards score highest
+    function evalRow(ids) {
+        const n = ids.length;
+        if (n !== 3 && n !== 5) return evalRowSlow(ids);
+        // cache key: the sorted ids (+1) packed 6 bits each (a small integer, no string building)
+        let nr = 0, nj = 0, j0 = 0, j1 = 0;
+        for (let i = 0; i < n; i++) {
+            const id = ids[i];
+            let x = id + 1, k = i;
+            while (k > 0 && KEY[k - 1] > x) { KEY[k] = KEY[k - 1]; k--; }
+            KEY[k] = x;
+            if (id >= 52) { if (nj++ === 0) j0 = id; else j1 = id; } else EVA[nr++] = id;
+        }
+        let key = 0;
+        for (let i = 0; i < n; i++) key = key * 64 + KEY[i];
+        let hit = evalCache.get(key);
+        if (hit) return hit;
+        if (!nj) {
+            hit = evalFromV(evalV(EVA, n));
+            hit.subs = {};
+        } else {
+            // A substitute's value depends only on its rank, and on its suit only when it completes a flush
+            // (5 cards, every real card in one suit). So each rank (each pair of ranks for two jokers, the same rank
+            // twice included) is tried once with free cards of any suit, and once more in the flush suit.
+            // (Only the row's own suits plus one more were tried before: 7s + two jokers came out AA7, not 777.)
+            let fs = n === 5 && nr ? (EVA[0] / 13) | 0 : -1;
+            for (let i = 1; i < nr; i++) if (((EVA[i] / 13) | 0) !== fs) fs = -1;
+            const taken = id => { for (let i = 0; i < nr; i++) if (EVA[i] === id) return true; return false; };
+            const free = (r, not) => { for (let q = 0; q < 4; q++) { const id = q * 13 + r; if (id !== not && !taken(id)) return id; } return -1; };
+            let bestV = -1, subs = null;
+            const tryIt = (a, c) => {
+                EVA[nr] = a; if (c >= 0) EVA[nr + 1] = c;
+                const v = evalV(EVA, n);
+                if (v > bestV) { bestV = v; subs = c < 0 ? { [j0]: a } : { [j0]: a, [j1]: c }; }
+            };
+            if (nj === 1) {
+                for (let r = 0; r < 13; r++) {
+                    const a = free(r, -1), f = fs * 13 + r;
+                    if (a >= 0) tryIt(a, -1);
+                    if (fs >= 0 && f !== a && !taken(f)) tryIt(f, -1);
+                }
+            } else {
+                for (let r1 = 0; r1 < 13; r1++) for (let r2 = r1; r2 < 13; r2++) {
+                    const a = free(r1, -1), c = a >= 0 ? free(r2, a) : -1;
+                    if (c >= 0) tryIt(a, c);
+                    const fa = fs * 13 + r1, fc = fs * 13 + r2;
+                    if (fs >= 0 && r1 !== r2 && !taken(fa) && !taken(fc) && (fa !== a || fc !== c)) tryIt(fa, fc);
+                }
+            }
+            hit = evalFromV(bestV);
+            hit.subs = subs;
+        }
+        if (evalCache.size > 400000) evalCache.clear();
+        evalCache.set(key, hit);
+        return hit;
+    }
+    // the original string-keyed version, kept for rows that are not 3 or 5 cards long
+    function evalRowSlow(ids) {
+        const key = ids.slice().sort((a, b) => a - b).join(',');
+        let hit = evalCache.get(key);
+        if (hit) return hit;
+        const reals = ids.filter(id => !isJoker(id));
+        const jokers = ids.filter(isJoker);
+        if (!jokers.length) {
+            hit = Object.assign(evalReal(ids), { subs: {} });
+        } else {
+            // every rank (pair of ranks) once in free suits, and once in the flush suit (same as evalRow)
+            const taken = new Set(reals);
+            const s0 = reals.length ? suitOf(reals[0]) : 0;
+            const fs = ids.length === 5 && reals.every(id => suitOf(id) === s0) ? s0 : -1;
+            const free = (r, not) => { for (let q = 0; q < 4; q++) { const id = q * 13 + r; if (!taken.has(id) && id !== not) return id; } return -1; };
+            let best = null, subs = null;
+            const tryIt = (a, b) => {
+                const e = evalReal(b < 0 ? reals.concat(a) : reals.concat(a, b));
+                if (!best || e.v > best.v) { best = e; subs = b < 0 ? { [jokers[0]]: a } : { [jokers[0]]: a, [jokers[1]]: b }; }
+            };
+            if (jokers.length === 1) {
+                for (let r = 0; r < 13; r++) {
+                    const a = free(r, -1);
+                    if (a >= 0) tryIt(a, -1);
+                    if (fs >= 0 && fs * 13 + r !== a && !taken.has(fs * 13 + r)) tryIt(fs * 13 + r, -1);
+                }
+            } else {
+                for (let r1 = 0; r1 < 13; r1++) for (let r2 = r1; r2 < 13; r2++) {
+                    const a = free(r1, -1), b = a >= 0 ? free(r2, a) : -1;
+                    if (b >= 0) tryIt(a, b);
+                    if (fs >= 0 && r1 !== r2 && !taken.has(fs * 13 + r1) && !taken.has(fs * 13 + r2)) tryIt(fs * 13 + r1, fs * 13 + r2);
+                }
+            }
+            hit = Object.assign(best, { subs });
+        }
+        if (evalCache.size > 400000) evalCache.clear();
+        evalCache.set(key, hit);
+        return hit;
+    }
+
+    // standard OFC royalties (match the app: 777 +15, middle quads +20, bottom straight flush +15)
+    const MID_ROY = { 3: 2, 4: 4, 5: 8, 6: 12, 7: 20, 8: 30 };
+    const BOT_ROY = { 4: 2, 5: 4, 6: 6, 7: 10, 8: 15 };
+    function royalty(row, e) {
+        if (row === 'top') {
+            if (e.cat === 3) return e.tb[0] + 8;                 // 222 = 10 … AAA = 22
+            if (e.cat === 1 && e.tb[0] >= 6) return e.tb[0] - 5;  // 66 = 1 … AA = 9
+            return 0;
+        }
+        const royal = e.cat === 8 && e.tb[0] === 14;
+        if (row === 'mid') return royal ? 50 : (MID_ROY[e.cat] || 0);
+        return royal ? 25 : (BOT_ROY[e.cat] || 0);
+    }
+
+    const ONE = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven', 8: 'Eight', 9: 'Nine', 10: 'Ten', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
+    const MANY = { 2: 'Twos', 3: 'Threes', 4: 'Fours', 5: 'Fives', 6: 'Sixes', 7: 'Sevens', 8: 'Eights', 9: 'Nines', 10: 'Tens', 11: 'Jacks', 12: 'Queens', 13: 'Kings', 14: 'Aces' };
+    function handName(row, e) {
+        const a = e.tb[0], b = e.tb[1];
+        switch (e.cat) {
+            case 0: return ONE[a] + ' High';
+            case 1: return 'Pair of ' + MANY[a];
+            case 2: return MANY[a] + ' & ' + MANY[b];
+            case 3: return 'Trip ' + MANY[a];
+            case 4: return ONE[a] + '-High Straight';
+            case 5: return ONE[a] + '-High Flush';
+            case 6: return MANY[a] + ' Full of ' + MANY[b];
+            case 7: return 'Quad ' + MANY[a];
+            case 8: return a === 14 ? 'Royal Flush' : ONE[a] + '-High Straight Flush';
+        }
+        return '';
+    }
+
+    // progressive Fantasyland: QQ 14, KK 15, AA 16, trips 17 cards; stay with top trips or quads+ bottom
+    function flEntry(top) {
+        if (top.cat === 3) return 17;
+        if (top.cat === 1 && top.tb[0] >= 12) return { 12: 14, 13: 15, 14: 16 }[top.tb[0]];
+        return 0;
+    }
+    // staying in Fantasyland: trips on top, or quads or better on the bottom. Doing both stacks one in reserve.
+    const flStays = (top, bot) => (top.cat === 3 ? 1 : 0) + (bot.cat >= 7 ? 1 : 0);
+    const flStay = (top, bot) => flStays(top, bot) > 0;
+
+    function status(p) {
+        const b = state.board[p];
+        const s = { full: true, rows: {} };
+        ROWS.forEach(row => {
+            const ids = b[row].filter(x => x != null);
+            if (ids.length === SIZE[row]) {
+                const e = evalRow(ids);
+                s.rows[row] = { e, roy: royalty(row, e), name: handName(row, e) };
+            } else s.full = false;
+        });
+        if (s.full) {
+            const { top, mid, bot } = s.rows;
+            s.foul = !(bot.e.v >= mid.e.v && mid.e.v >= top.e.v);
+            s.roy = s.foul ? 0 : top.roy + mid.roy + bot.roy;
+            s.fl = s.foul ? null : state.fl[p] ? ['', 'stay', 'stay+1'][flStays(top.e, bot.e)] || null : flEntry(top.e);
+        }
+        return s;
+    }
+
+    // points for "me" against the opponent: 1 per row, +3 scoop, plus royalty difference
+    function rowPoints(myV, opp) {
+        if (opp.foul) return { pts: 6, res: { top: 1, mid: 1, bot: 1 } };
+        const res = {};
+        let w = 0;
+        ROWS.forEach(row => { const d = Math.sign(myV[row] - opp.rows[row].e.v); res[row] = d; w += d; });
+        return { pts: w + (w === 3 ? 3 : w === -3 ? -3 : 0), res };
+    }
+
+    function matchup(me, opp) {
+        if (!me.full || !opp.full) return null;
+        if (me.foul && opp.foul) return { net: 0, res: { top: 0, mid: 0, bot: 0 } };
+        if (me.foul) return { net: -(6 + opp.roy), res: { top: -1, mid: -1, bot: -1 } };
+        const rp = rowPoints({ top: me.rows.top.e.v, mid: me.rows.mid.e.v, bot: me.rows.bot.e.v }, opp);
+        return { net: rp.pts + me.roy - opp.roy, res: rp.res };
+    }
+
+    // ─────────────────────────── solver ───────────────────────────
+    function combos(n, k) {
+        const out = [];
+        (function rec(start, left, mask) {
+            if (!left) { out.push(mask); return; }
+            for (let i = start; i <= n - left; i++) rec(i + 1, left - 1, mask | (1 << i));
+        })(0, k, 0);
+        return out;
+    }
+
+    function solve(fixedIn, handIn) {
+        const fixed = {}, need = {};
+        ROWS.forEach(row => {
+            fixed[row] = fixedIn ? fixedIn[row].slice() : state.board.me[row].filter(x => x != null);
+            need[row] = SIZE[row] - fixed[row].length;
+        });
+        const hand = (handIn || state.hand).slice();
+        const h = hand.length, total = need.top + need.mid + need.bot;
+        if (total === 0) return { error: 'Your board is already full.' };
+        if (h < total) return { error: `Needs ${total} card${total > 1 ? 's' : ''} in hand (you have ${h}).` };
+
+        const opp = oppContext(), inFL = state.fl.me;
+        const oppRoy = opp.full && !opp.foul ? opp.roy : 0;
+        const idsOf = mask => { const o = []; for (let i = 0; i < h; i++) if (mask & (1 << i)) o.push(hand[i]); return o; };
+        const list = row => combos(h, need[row]).map(mask => {
+            const e = evalRow(fixed[row].concat(idsOf(mask)));
+            return { mask, e, v: e.v, roy: royalty(row, e) };
+        }).sort((a, b) => b.roy - a.roy || b.v - a.v);
+
+        const B = list('bot'), M = list('mid'), T = list('top');
+        // The lists are in decreasing value order (royalties only grow with the hand's value), so "the best
+        // mid/top that fits under a value" is the first entry at or below it. That gives bounds that only
+        // shrink along each loop, so both loops can stop early; every leaf is scored with exactly the same
+        // arithmetic as scoreEvals, and ties still go to the first one found in the same order as before.
+        const nB = B.length, nM = M.length, nT = T.length;
+        const pOF = opp.full ? (opp.foul ? 1 : 0) : (opp.pOF != null ? opp.pOF : FIELD.foul);
+        const oRoy = opp.full ? opp.roy : FIELD.roy;
+        const modeFL = MODE_FL[state.mode];
+        const FLV = [0, 1, 2].map(s => modeFL * (s * FL_VALUE[14]));          // in Fantasyland: stays → value
+        const handBits = hand.map(id => id < 8 ? 1 << id : 0);
+        const parts = (L, row) => {
+            const n = L.length, P = { v: new Float64Array(n), roy: new Float64Array(n), w: new Float64Array(n),
+                bits: new Int32Array(n), mask: new Int32Array(n), fl: new Float64Array(n) };
+            for (let i = 0; i < n; i++) {
+                const x = L[i], e = x.e;
+                P.v[i] = x.v; P.roy[i] = x.roy; P.mask[i] = x.mask;
+                // the row's share of the row points: win chance (or ±1/0 against a finished board)
+                P.w[i] = opp.full ? (opp.foul ? 0 : Math.sign(e.v - opp.rows[row].e.v)) : rowWinP(row, e.cat + e.tb[0] / 15, opp, e.v);
+                let sb = 0;
+                for (let k = 0; k < h; k++) if (x.mask & (1 << k)) sb |= handBits[k];
+                P.bits[i] = sb;
+                // Fantasyland: top = stays from trips (in FL) or the entry value; bottom = stays from quads+
+                P.fl[i] = row === 'top' ? (inFL ? (e.cat === 3 ? 1 : 0) : modeFL * (FL_VALUE[flEntry(e)] || 0)) : row === 'bot' ? (e.cat >= 7 ? 1 : 0) : 0;
+            }
+            return P;
+        };
+        const Bp = parts(B, 'bot'), Mp = parts(M, 'mid'), Tp = parts(T, 'top');
+        const xOf = (roy, wt, wm, wb) => {                    // this hand's points before the escalator (as scoreEvals)
+            if (opp.full) {
+                if (opp.foul) return roy + 6;
+                const w = wt + wm + wb;
+                return roy + ((w + (w === 3 ? 3 : w === -3 ? -3 : 0)) - opp.roy);
+            }
+            return roy + pOF * 6 + (1 - pOF) * (winScoop(wt, wm, wb) - oRoy);
+        };
+        const flOf = (ti, bi) => inFL ? FLV[Tp.fl[ti] + Bp.fl[bi]] : Tp.fl[ti];
+        // escalator: spade 2–9s already down (my fixed rows, their board, filled slots) + which ones each entry adds
+        const escOn = state.escOn, baseBits = boardBits(fixed) | outsideBits(opp);
+        let allBits = baseBits;
+        for (let k = 0; k < h; k++) allBits |= handBits[k];
+        const multMax = escOn ? ESC_RUN[allBits] : 1;
+        const ubOf = (roy, wt, wm, wb, fl) => { const x = xOf(roy, wt, wm, wb); return (x > 0 ? multMax * x : x) + fl; };
+        const firstLE = (V, arr, n) => {                      // first index whose value is <= V (arrays are decreasing)
+            let lo = 0, hi = n;
+            while (lo < hi) { const md = (lo + hi) >> 1; if (arr[md] <= V) hi = md; else lo = md + 1; }
+            return lo < n ? lo : -1;
+        };
+        let tIdx;                                             // top entry by mask
+        if (h <= 20) { tIdx = new Int32Array(1 << h).fill(-1); for (let i = 0; i < nT; i++) tIdx[Tp.mask[i]] = i; }
+        else { const mp = new Map(); for (let i = 0; i < nT; i++) mp.set(Tp.mask[i], i); tIdx = { get: m => mp.has(m) ? mp.get(m) : -1 }; }
+        const tAt = h <= 20 ? m => tIdx[m] : m => tIdx.get(m);
+        const full = (1 << h) - 1, nt = need.top, POS = new Int32Array(32);
+        const EPS = 1e-9;
+
+        let found = false, bestP = 0, bestK = 0, bestB = -1, bestM = -1, bestT = -1;
+        for (let bi = 0; bi < nB; bi++) {
+            const bv = Bp.v[bi], bMask = Bp.mask[bi];
+            const m0 = firstLE(bv, Mp.v, nM);                 // mids above the bottom would foul
+            if (m0 < 0) break;
+            const t0 = firstLE(Mp.v[m0], Tp.v, nT);
+            if (t0 < 0) continue;
+            if (found && ubOf(Bp.roy[bi] + Mp.roy[m0] + Tp.roy[t0], Tp.w[t0], Mp.w[m0], Bp.w[bi], flOf(t0, bi)) + EPS < bestP) break;
+            for (let mi = m0; mi < nM; mi++) {
+                const mMask = Mp.mask[mi];
+                if (mMask & bMask) continue;
+                const mv = Mp.v[mi];
+                const t1 = firstLE(mv, Tp.v, nT);
+                if (t1 < 0) break;                            // no top fits under this mid (or any weaker one)
+                if (found && ubOf(Bp.roy[bi] + Mp.roy[mi] + Tp.roy[t1], Tp.w[t1], Mp.w[mi], Bp.w[bi], flOf(t1, bi)) + EPS < bestP) break;
+                // every top from the cards left, in the same (lexicographic) order as before
+                const rem = full & ~(bMask | mMask);
+                let k = 0;
+                for (let i = 0; i < h; i++) if (rem & (1 << i)) POS[k++] = 1 << i;
+                const bm = baseBits | Bp.bits[bi] | Mp.bits[mi], k01 = bv + mv;
+                const tryTop = tm => {
+                    const ti = tAt(tm);
+                    if (ti < 0 || Tp.v[ti] > mv) return;
+                    const mult = escOn ? ESC_RUN[bm | Tp.bits[ti]] : 1;
+                    const p = mult * xOf(Tp.roy[ti] + Mp.roy[mi] + Bp.roy[bi], Tp.w[ti], Mp.w[mi], Bp.w[bi]) + flOf(ti, bi);
+                    const key2 = k01 + Tp.v[ti];
+                    if (!found || p > bestP || (p === bestP && key2 > bestK)) {
+                        found = true; bestP = p; bestK = key2; bestB = bi; bestM = mi; bestT = ti;
+                    }
+                };
+                if (nt === 0) tryTop(0);
+                else if (nt === 1) { for (let a = 0; a < k; a++) tryTop(POS[a]); }
+                else if (nt === 2) { for (let a = 0; a < k; a++) for (let c = a + 1; c < k; c++) tryTop(POS[a] | POS[c]); }
+                else { for (let a = 0; a < k; a++) for (let c = a + 1; c < k; c++) for (let d = c + 1; d < k; d++) tryTop(POS[a] | POS[c] | POS[d]); }
+            }
+        }
+        const best = found ? { key: [bestP, bestK], b: B[bestB], m: M[bestM], t: T[bestT] } : null;
+
+        // A foul costs mult × (6 + their royalties) however the rows look, so only which cards go down matters:
+        // keep the escalator as low as possible. With the escalator on, that can even beat every legal board
+        // (when each one has to put a run-extending spade down and still loses). Ties go to the legal board.
+        let keep = full, lowMult = Infinity;
+        const fixedBits = boardBits(fixed);
+        for (const mask of combos(h, total)) {
+            let sb = fixedBits;
+            for (let k = 0; k < h; k++) if ((mask >> k) & 1 && hand[k] < 8) sb |= 1 << hand[k];
+            const mu = escMultBits(sb, opp);
+            if (mu < lowMult) { lowMult = mu; keep = mask; }
+        }
+        const foulScore = scoreEvals({ v: 1 }, { v: 0 }, { v: 0 }, opp, inFL, lowMult);     // any fouled rows
+        if (!best || foulScore > best.key[0]) {
+            // every arrangement of these cards fouls (a legal one would score at least foulScore), so fill in order
+            const place = { top: [], mid: [], bot: [] };
+            for (let k = 0; k < h; k++) if ((keep >> k) & 1) place[place.bot.length < need.bot ? 'bot' : place.mid.length < need.mid ? 'mid' : 'top'].push(hand[k]);
+            return {
+                place, discards: idsOf(full & ~keep),
+                primary: foulScore, oppFull: opp.full, fouls: true, forced: !best,
+            };
+        }
+        return {
+            place: { bot: idsOf(best.b.mask), mid: idsOf(best.m.mask), top: idsOf(best.t.mask) },
+            discards: idsOf(full & ~(best.b.mask | best.m.mask | best.t.mask)),
+            primary: best.key[0], oppFull: opp.full,
+        };
+    }
+
+    // ─────────────────────────── 5-3-3 partial solver (not in Fantasyland) ───────────────────────────
+    // Every legal way to play the current hand (all 5 on the first hand; 2 of 3 later, discarding one)
+    // is played out many times against random future cards from the unseen deck. Future hands are
+    // placed by a quick board-strength heuristic, the last hand exactly, and each finished board is
+    // scored for real: royalties, fouls, Fantasyland, and points against the opponent if their board
+    // is complete. The option with the best average wins (successive halving keeps it fast).
+    // Expected value of Fantasyland over a normal hand, measured by simulation:
+    //   value(N) = avg royalties + avg row/scoop points of an exactly-solved N-card hand
+    //              − the same for a normal 5-3-3 hand (10.7) + P(stay) × value(14)
+    //   measured: 14 cards 15.1 roy, 42% stay · 15: 19.6, 53% · 16: 21.1, 68% · 17: 28.6, 80%
+    const FL_VALUE = { 14: 11.1, 15: 17.5, 16: 21.0, 17: 30.7 };
+    const PF = [1, 0.45, 0.2, 0.07, 0.02, 0];             // chance to complete a flush needing n more
+    const PS = [1, 0.33, 0.13, 0.04, 0.01, 0];            // … a straight needing n more
+    const POP = Array.from({ length: 32 }, (_, i) => (i & 1) + ((i >> 1) & 1) + ((i >> 2) & 1) + ((i >> 3) & 1) + ((i >> 4) & 1));
+    const PW = {   // rough chance a row of this strength wins its row (strength ≈ category + rank / 15)
+        top: [[0.4, 0.03], [0.93, 0.25], [1.13, 0.35], [1.4, 0.55], [1.93, 0.85], [3.13, 0.95], [4, 0.99]],
+        mid: [[0, 0.04], [1, 0.18], [2, 0.45], [3, 0.6], [4, 0.72], [5, 0.8], [6, 0.9], [7, 0.97], [9, 0.99]],
+        bot: [[0, 0.02], [1, 0.05], [2, 0.2], [3, 0.35], [4, 0.5], [5, 0.62], [6, 0.78], [7, 0.95], [9, 0.99]],
+    };
+    const ROY_EST = {
+        mid: [[2.9, 0], [3, 2], [4, 4], [5, 8], [6, 12], [7, 20], [8, 30]],
+        bot: [[3.9, 0], [4, 2], [5, 4], [6, 6], [7, 10], [8, 15]],
+    };
+    function interp(pts, x) {
+        if (x <= pts[0][0]) return pts[0][1];
+        for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) {
+            const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+        }
+        return pts[pts.length - 1][1];
+    }
+    const RC = new Int8Array(15);
+
+    // tuning knobs for the quick heuristic (found by self-play)
+    const HP = { emp5: 0.3, emp3: 0.4, pairUp: 0.5, twoUp: 0.6, tripsUp: 1.4, sc: 0.12, margin: 0.15, flDraw: 0, foulCost: 30 };
+
+    // what a (possibly unfinished) row has now (str) and roughly where it will end up (est)
+    function rowPot(row, ids) {
+        const size = SIZE[row], e = size - ids.length;
+        if (e === 0) {
+            const ev = evalRow(ids);
+            const str = ev.cat + ev.tb[0] / 15;
+            return { made: ev.cat, r: ev.tb[0], str, est: str, e: 0, v: ev.v };
+        }
+        RC.fill(0);
+        const sc = [0, 0, 0, 0];
+        let j = 0, mask = 0;
+        for (const id of ids) {
+            if (id >= 52) { j++; continue; }
+            const r = id % 13 + 2;
+            RC[r]++; sc[(id / 13) | 0]++; mask |= 1 << r;
+        }
+        if (mask & (1 << 14)) mask |= 2;
+        let g1 = 0, r1 = 0, g2 = 0;
+        for (let r = 14; r >= 2; r--) { const c = RC[r]; if (c > g1) { g2 = g1; g1 = c; r1 = r; } else if (c > g2) g2 = c; }
+        if (j) { if (g1) g1 = Math.min(4, g1 + j); else { g1 = j; r1 = 14; } }
+        let made = g1 >= 4 ? 7 : g1 === 3 ? (g2 >= 2 ? 6 : 3) : g1 === 2 ? (g2 >= 2 ? 2 : 1) : 0;
+        if (size === 3 && made > 3) made = 3;
+        const str = made + r1 / 15;
+        let est = str;
+        const f = e / size;
+        if (size === 5) {
+            if (made === 0) est = Math.max(est, HP.emp5 * f + (1 - f) * str);
+            else if (made === 1) est += HP.pairUp * f;
+            else if (made === 2) est += HP.twoUp * f;
+            else if (made === 3) est += HP.tripsUp * f;
+            const nf = 5 - (Math.max(sc[0], sc[1], sc[2], sc[3]) + j);
+            if (nf <= e && made < 5) est += PF[Math.max(0, nf)] * Math.max(0, 5.4 - est);
+            let w = 0;
+            for (let lo = 1; lo <= 10; lo++) { const c = POP[(mask >> lo) & 31]; if (c > w) w = c; }
+            const ns = 5 - (w + j);
+            if (ns <= e && made < 4) est += PS[Math.max(0, ns)] * Math.max(0, 4.4 - est);
+        } else if (made === 0) {
+            est = Math.max(est, HP.emp3 * f + (1 - f) * str);
+        }
+        return { made, r: r1, str, est, e };
+    }
+
+    // chance that an upper row ends up stronger than the row under it
+    function foulRisk(up, low) {
+        if (up.e === 0 && low.e === 0) return up.v > low.v ? 1 : 0;
+        if (low.e === 0 && up.str > low.str) return 1;
+        return 1 / (1 + Math.exp(-(up.str - low.est + HP.margin) / HP.sc));
+    }
+
+    // quick expected value of an unfinished board, used to place future hands in the simulations:
+    // (chance it doesn't foul) × (royalties + rows + Fantasyland) − (chance it fouls) × 6
+    // The field: 200 boards played by this solver (5-3-3, no Fantasyland), used as "a real opponent"
+    // when their board isn't known: each row's values (sorted), how often they foul, average royalties.
+    const FIELD = {"top":[480000,550144,623104,624128,685312,692992,693504,693504,694272,746240,754432,755456,762880,815872,816640,820480,820736,820992,825344,833280,833536,833792,833792,869120,881664,881664,885504,886016,886528,890112,890368,890368,890624,890880,893696,894976,895232,899072,899584,901888,902144,902144,902400,902400,902912,903168,903424,903424,903936,934656,938752,939008,943104,951808,952064,952064,954880,955392,956416,958976,960256,960512,964096,964096,965120,965120,967680,967936,967936,968192,968192,968192,968192,968448,968704,968704,969216,969216,969472,971520,971776,972032,972032,972544,973312,973568,973568,973568,973824,973824,973824,973824,973824,1232896,1232896,1286144,1294336,1368064,1392640,1433600,1433600,1474560,1478656,1490944,1490944,1519616,1560576,1581056,1622016,1630208,1658880,1667072,1757184,1761280,1810432,1843200,1843200,1847296,1851392,1851392,1851392,1863680,1863680,1871872,1871872,1875968,1880064,1880064,1880064,1880064,1892352,1912832,1912832,1916928,1921024,1925120,1925120,1925120,1929216,1933312,1933312,1937408,1937408,1937408,1937408,1941504,1941504,1941504,1941504,1945600,1949696,1949696,1957888,1957888,1974272,1982464,1986560,1994752,1994752,1994752,2007040,2007040,2007040,2011136,2011136,2015232,2015232,2015232,2019328],"mid":[829814,890450,895043,895362,904068,904088,973703,973719,973734,973993,1239904,1296480,1410880,1422368,1436288,1496896,1501728,1541712,1541712,1554464,1562912,1566272,1567328,1567552,1628816,1632608,1633312,1680944,1685040,1689632,1693504,1694496,1694624,1733664,1755952,1760400,1763424,1763712,1825952,1828896,1860896,1882160,1882496,1895280,1895312,1917728,1938464,1938720,1952032,1961136,1983264,1987616,1991728,1996080,2004288,2004784,2004832,2005072,2005088,2008112,2008896,2009136,2009376,2012192,2012448,2012704,2013232,2016848,2017072,2017088,2017360,2017856,2018208,2022032,2304768,2373376,2437632,2439936,2500608,2500864,2502144,2508544,2568704,2569216,2570496,2631168,2636032,2644224,2644480,2651136,2651648,2653184,2653696,2695936,2696960,2701056,2702848,2712064,2720512,2769664,2782720,2783488,2787584,2834944,2856704,2861056,2901248,2907392,2917632,2919680,2962688,2963456,2975744,2980352,2986496,3025920,3028224,3041024,3044864,3046400,3056640,3058432,3336192,3337216,3359232,3372288,3385344,3387904,3389184,3400960,3432960,3442176,3455232,3490560,3560192,3597056,3625728,3655680,3695872,3711488,3712000,3712256,3717632,3752448,3769856,3778048,3785984,3786752,3787520,3790336,3835136,3839232,3860480,3899904,3909632,3918336,4030976,4032000,4521984,4521984,4587520,4849664,4980736,5046272,5111808,6076226,6137923,6208066,6216595],"bot":[974009,1225776,1620592,2017312,2303488,2369024,2370816,2439680,2510336,2571776,2573824,2575104,2644224,2710272,2763520,2840064,2861056,2913280,2914816,2919168,2989056,2989056,3041536,3311360,3326720,3328768,3380224,3380992,3437312,3467008,3498496,3507968,3516672,3556096,3576576,3585280,3707648,3778560,3791360,3891968,3900416,3904256,3909120,3917824,3918336,3973632,3974400,3975168,4044544,4057856,4109568,4521984,4587520,4718592,4718592,4784128,4784128,4849664,4915200,4915200,4915200,4980736,4980736,5046272,5111808,5111808,5862978,5867075,5932082,5932338,5936963,5998418,6002482,6002531,6002805,6002805,6005810,6005810,6006595,6006610,6006882,6006882,6059602,6071619,6072437,6072675,6076466,6076787,6125106,6129458,6133876,6137138,6142051,6142068,6142326,6142530,6145618,6146115,6146661,6146916,6190642,6194498,6194738,6194772,6199124,6203234,6203732,6206514,6207602,6207858,6208134,6211698,6211940,6212163,6212500,6215250,6215250,6216019,6216035,6216052,6216341,6216343,6216595,6216852,6216868,6216888,6447104,6496256,6508544,6516736,6574080,6590464,6606848,6701056,6823936,6836224,6844416,6889472,6897664,6897664,6922240,6991872,7024640,7028736,7032832,7032832,7049216,7094272,7118848,7528448,7614464,7630848,7770112,7811072,7888896,7970816,8019968,8048640,8052736,8077312,8310784,8781824,8781824,8781824,8781824,8912896,8912896,8912896,9240576],"foul":0.155,"roy":7.41};
+    // value code for a row strength (category + top rank / 15) — same scale as evalReal's v
+    const strToV = s => { const c = Math.floor(s), r = Math.round((s - c) * 15); return ((c * 16 + r) * 16 + 8) * 4096; };
+    function fieldWinP(row, v) {
+        const a = FIELD[row];
+        let lo = 0, hi = a.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; }
+        let eq = lo;
+        while (eq < a.length && a[eq] === v) eq++;
+        return (lo + (eq - lo) / 2) / a.length;
+    }
+    // chance my row beats the opponent's: their visible cards when they have some, else the field
+    function rowWinP(row, myStr, ctx, v) {
+        const op = ctx && ctx.pot && ctx.pot[row];
+        if (op) return 1 / (1 + Math.exp(-(myStr - op.est) / 0.45));
+        return fieldWinP(row, v != null ? v : strToV(myStr));
+    }
+    // expected row points including the scoop: +3 for winning all three rows, −3 for losing all three
+    function winScoop(pt, pm, pb) {
+        return (2 * pt - 1) + (2 * pm - 1) + (2 * pb - 1) + 3 * pt * pm * pb - 3 * (1 - pt) * (1 - pm) * (1 - pb);
+    }
+    // the opponent as far as we can see it
+    function oppContext() {
+        const ctx = status('opp');
+        ctx.pot = {};
+        let any = false;
+        ROWS.forEach(row => {
+            const ids = state.board.opp[row].filter(x => x != null);
+            if (ids.length) any = true;
+            ctx.pot[row] = ids.length && !ctx.full ? rowPot(row, ids) : null;
+        });
+        ctx.escSeen = new Set();
+        ROWS.forEach(row => state.board.opp[row].forEach(id => id != null && ctx.escSeen.add(id)));
+        ctx.escBits = setBits(ctx.escSeen);
+        ctx.pOF = FIELD.foul;
+        if (any && !ctx.full) {
+            const P = row => ctx.pot[row] || rowPot(row, []);
+            const risk = 1 - (1 - foulRisk(P('top'), P('mid'))) * (1 - foulRisk(P('mid'), P('bot')));
+            ctx.pOF = Math.min(0.9, Math.max(0.02, 0.5 * risk + 0.5 * FIELD.foul));
+        }
+        return ctx;
+    }
+
+    function boardHeuristic(b, inFL, ctx) {
+        const T = rowPot('top', b.top), M = rowPot('mid', b.mid), B = rowPot('bot', b.bot);
+        return heurFrom(T, M, B, interp(ROY_EST.mid, M.est), interp(ROY_EST.bot, B.est),
+            rowWinP('top', T.est, ctx), rowWinP('mid', M.est, ctx), rowWinP('bot', B.est, ctx), inFL, ctx, escMultBits(boardBits(b), ctx));
+    }
+    // the heuristic from per-row parts (iM, iB: royalty estimates; wT, wM, wB: row win chances) — same arithmetic as before
+    function heurFrom(T, M, B, iM, iB, wT, wM, wB, inFL, ctx, mult) {
+        let gain = iM + iB;
+        if (T.made === 3) gain += T.r + 8; else if (T.made === 1 && T.r >= 6) gain += T.r - 5;
+        const pOFh = ctx && ctx.pOF != null ? ctx.pOF : FIELD.foul;
+        gain += (1 - pOFh) * winScoop(wT, wM, wB);
+        let fl = 0;                                   // Fantasyland: future hands, not multiplied by the escalator
+        if (!inFL) {
+            if (T.made === 3) fl = FL_VALUE[17];
+            else if (T.made === 1 && T.r >= 12) fl = FL_VALUE[T.r + 2];
+            else if (T.made === 0 && T.e > 0 && T.r >= 12) fl = HP.flDraw * FL_VALUE[14] * T.e;
+        }
+        gain += fl;
+        const pFoul = 1 - (1 - foulRisk(T, M)) * (1 - foulRisk(M, B));
+        const pOF = ctx && ctx.pOF != null ? ctx.pOF : FIELD.foul;
+        return mult * ((1 - pFoul) * (gain + pOF * 6 - (1 - pOF) * FIELD.roy) - pFoul * HP.foulCost) - (mult - 1) * (1 - pFoul) * fl;
+    }
+
+    // real score of a finished board
+    function finalScore(b, opp, inFL) {
+        return scoreEvals(evalRow(b.top), evalRow(b.mid), evalRow(b.bot), opp, inFL, escMultBits(boardBits(b), opp));
+    }
+    // Escalator: spade 2–9s on either board (or put in by hand) multiply this hand's score;
+    // 1 + the unbroken run from the 2. `mine` = the ids on my board being considered.
+    function escMultFor(mine, opp) {
+        if (!state.escOn) return 1;
+        const has = id => (opp && opp.escSeen && opp.escSeen.has(id)) || mine.has(id);
+        let n = 0;
+        while (n < 8 && (state.esc[n] != null || has(n))) n++;   // spade rank n+2 has id n
+        return 1 + n;
+    }
+    const boardSet = b => new Set(b.top.concat(b.mid, b.bot));
+    // the same multiplier from bitmasks (bit n = spade rank n+2, id n, is down): no Set per call
+    const ESC_RUN = new Int8Array(256);                  // 1 + the unbroken run of set bits from bit 0
+    for (let m = 0; m < 256; m++) { let n = 0; while (n < 8 && (m >> n) & 1) n++; ESC_RUN[m] = 1 + n; }
+    function boardBits(b) {
+        let m = 0;
+        for (let r = 0; r < 3; r++) {
+            const a = b[ROWS[r]];
+            for (let i = 0; i < a.length; i++) { const id = a[i]; if (id != null && id < 8) m |= 1 << id; }
+        }
+        return m;
+    }
+    // spade 2–9s that are down but not on my board: escalator slots filled by hand + the opponent's board
+    function outsideBits(opp) {
+        let m = 0;
+        const seen = opp && opp.escSeen;
+        if (seen) m = opp.escBits != null ? opp.escBits : setBits(seen);
+        for (let n = 0; n < 8; n++) if (state.esc[n] != null) m |= 1 << n;
+        return m;
+    }
+    function setBits(s) { let m = 0; for (let n = 0; n < 8; n++) if (s.has(n)) m |= 1 << n; return m; }
+    const escMultBits = (bits, opp) => state.escOn ? ESC_RUN[bits | outsideBits(opp)] : 1;
+
+    // a finished board's worth: royalties + row points (scoop included) + the value of Fantasyland
+    // Expected net points: if they foul we collect 6 + our royalties; if we foul we pay 6 + theirs;
+    // otherwise royalties difference + rows + scoop (all three rows ±3).
+    // This hand's net is multiplied by the escalator; Fantasyland (future hands) is not.
+    function scoreEvals(T, M, B, opp, inFL, mult) {
+        mult = mult || 1;
+        const pOF = opp.full ? (opp.foul ? 1 : 0) : (opp.pOF != null ? opp.pOF : FIELD.foul);
+        const oppRoy = opp.full ? opp.roy : FIELD.roy;
+        if (!(B.v >= M.v && M.v >= T.v)) return -mult * (1 - pOF) * (6 + oppRoy);
+        const roy = royalty('top', T) + royalty('mid', M) + royalty('bot', B);
+        const fl = flValue(T, B, inFL);
+        if (opp.full) return mult * (roy + (opp.foul ? 6 : rowPoints({ top: T.v, mid: M.v, bot: B.v }, opp).pts - opp.roy)) + fl;
+        const rows = winScoop(rowWinP('top', T.cat + T.tb[0] / 15, opp, T.v),
+            rowWinP('mid', M.cat + M.tb[0] / 15, opp, M.v), rowWinP('bot', B.cat + B.tb[0] / 15, opp, B.v));
+        return mult * (roy + pOF * 6 + (1 - pOF) * (rows - oppRoy)) + fl;
+    }
+    // each Fantasyland earned (stay, plus one in reserve for meeting both stay conditions) is worth a 14-card Fantasyland
+    const MODE_FL = { safe: 3, balanced: 6, aggressive: 12 };      // how much each style leans on Fantasyland
+    const flValue = (T, B, inFL) => MODE_FL[state.mode] * (inFL ? flStays(T, B) * FL_VALUE[14] : (FL_VALUE[flEntry(T)] || 0));
+
+    // every way to put `cards` into the open slots of board b (calls back with them placed)
+    function eachAssign(cards, b, i, cb) {
+        if (i === cards.length) { cb(); return; }
+        for (const row of ROWS) {
+            if (b[row].length >= SIZE[row]) continue;
+            b[row].push(cards[i]);
+            eachAssign(cards, b, i + 1, cb);
+            b[row].pop();
+        }
+    }
+    // every way to play n of the dealt cards (the rest are discarded)
+    function eachOption(dealt, n, b, cb) {
+        for (const mask of combos(dealt.length, n)) {
+            const play = [], toss = [];
+            dealt.forEach((id, i) => (mask & (1 << i) ? play : toss).push(id));
+            eachAssign(play, b, 0, () => cb(toss));
+        }
+    }
+    const copyBoard = b => ({ top: b.top.slice(), mid: b.mid.slice(), bot: b.bot.slice() });
+    const placedCount = b => b.top.length + b.mid.length + b.bot.length;
+
+    function mulberry32(a) {
+        return function () {
+            a |= 0; a = a + 0x6D2B79F5 | 0;
+            let t = Math.imul(a ^ a >>> 15, 1 | a);
+            t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+            return ((t ^ t >>> 14) >>> 0) / 4294967296;
+        };
+    }
+
+    // One round of a rollout (3 dealt, play 2): every option in the same order as eachOption, but each row's
+    // variant (the row + which dealt cards joined it) is evaluated once per round instead of once per option,
+    // and the winner is remembered instead of copying the board. Places the winner on b; returns its value.
+    const PICK_I = [0, 0, 1], PICK_J = [1, 2, 2];              // the two cards played, in combos(3, 2) order
+    const CAP = [3, 5, 5], ROWN = ['top', 'mid', 'bot'];
+    const VS = [new Int32Array(8), new Int32Array(8), new Int32Array(8)];
+    const VPOT = [[], [], []], VRI = [new Float64Array(8), new Float64Array(8), new Float64Array(8)];
+    const VWIN = [new Float64Array(8), new Float64Array(8), new Float64Array(8)];
+    let roundStamp = 0;
+    function rowVariant(r, base, mask, dealt, last, opp) {
+        if (VS[r][mask] === roundStamp) return;
+        VS[r][mask] = roundStamp;
+        const ids = base.slice();
+        for (let k = 0; k < 3; k++) if (mask & (1 << k)) ids.push(dealt[k]);
+        if (last) { VPOT[r][mask] = evalRow(ids); return; }
+        const p = rowPot(ROWN[r], ids);
+        VPOT[r][mask] = p;
+        if (r > 0) VRI[r][mask] = interp(r === 1 ? ROY_EST.mid : ROY_EST.bot, p.est);
+        VWIN[r][mask] = rowWinP(ROWN[r], p.est, opp);
+    }
+    function playRound(b, dealt, last, opp) {
+        if (++roundStamp > 1e9) { roundStamp = 1; VS.forEach(a => a.fill(0)); }
+        const rows = [b.top, b.mid, b.bot];
+        const bits0 = boardBits(b);
+        let best = -Infinity, bp = -1, br0 = -1, br1 = -1;
+        for (let p = 0; p < 3; p++) {
+            const i = PICK_I[p], j = PICK_J[p], ci = dealt[i], cj = dealt[j];
+            const mult = escMultBits(bits0 | (ci < 8 ? 1 << ci : 0) | (cj < 8 ? 1 << cj : 0), opp);
+            for (let r0 = 0; r0 < 3; r0++) {
+                if (rows[r0].length >= CAP[r0]) continue;
+                for (let r1 = 0; r1 < 3; r1++) {
+                    if (rows[r1].length + (r1 === r0 ? 1 : 0) >= CAP[r1]) continue;
+                    const m0 = (r0 === 0 ? 1 << i : 0) | (r1 === 0 ? 1 << j : 0);
+                    const m1 = (r0 === 1 ? 1 << i : 0) | (r1 === 1 ? 1 << j : 0);
+                    const m2 = (r0 === 2 ? 1 << i : 0) | (r1 === 2 ? 1 << j : 0);
+                    rowVariant(0, rows[0], m0, dealt, last, opp);
+                    rowVariant(1, rows[1], m1, dealt, last, opp);
+                    rowVariant(2, rows[2], m2, dealt, last, opp);
+                    const v = last
+                        ? scoreEvals(VPOT[0][m0], VPOT[1][m1], VPOT[2][m2], opp, false, mult)
+                        : heurFrom(VPOT[0][m0], VPOT[1][m1], VPOT[2][m2], VRI[1][m1], VRI[2][m2],
+                            VWIN[0][m0], VWIN[1][m1], VWIN[2][m2], false, opp, mult);
+                    if (v > best) { best = v; bp = p; br0 = r0; br1 = r1; }
+                }
+            }
+        }
+        rows[br0].push(dealt[PICK_I[bp]]);
+        rows[br1].push(dealt[PICK_J[bp]]);
+        return best;
+    }
+
+    // play the rest of the hand out once with random cards
+    function rollout(b, deck, rng, opp) {
+        b = copyBoard(b);
+        let n = deck.length, left = 13 - placedCount(b), lastBest = 0;
+        while (left > 0 && n > 0) {
+            const dealt = [];
+            for (let k = 0; k < 3 && n > 0; k++) {
+                const i = (rng() * n) | 0, id = deck[i];
+                deck[i] = deck[n - 1]; deck[n - 1] = id; n--;
+                dealt.push(id);
+            }
+            const play = Math.min(left, dealt.length === 3 ? 2 : dealt.length);
+            const last = left - play === 0;
+            if (dealt.length === 3 && play === 2) {
+                lastBest = playRound(b, dealt, last, opp);
+                left -= play;
+                if (last) return lastBest;          // = finalScore of the finished board
+                continue;
+            }
+            let best = -Infinity, bestB = null;
+            eachOption(dealt, play, b, () => {
+                const v = last ? finalScore(b, opp, false) : boardHeuristic(b, false, opp);
+                if (v > best) { best = v; bestB = copyBoard(b); }
+            });
+            b = bestB;
+            left -= play;
+        }
+        return left === 0 ? finalScore(b, opp, false) : boardHeuristic(b, false, opp);
+    }
+
+    function unseenDeck() {
+        const seen = new Set(state.dead);
+        for (const p of ['opp', 'me']) ROWS.forEach(row => state.board[p][row].forEach(id => id != null && seen.add(id)));
+        state.hand.forEach(id => seen.add(id));
+        state.esc.forEach(id => id != null && seen.add(id));
+        const deck = [];
+        for (let id = 0; id < 54; id++) if (!seen.has(id)) deck.push(id);
+        return deck;
+    }
+
+    // fixed: rows already set; street: the cards to play now; playN: how many of them go on the board
+    function solvePartial(fixed, street, playN, done) {
+        const opp = oppContext();
+        const deck = unseenDeck();
+        const base = copyBoard(fixed);
+        let cands = [];
+        eachOption(street, playN, base, toss => {
+            const b = copyBoard(base);
+            cands.push({ b, toss: toss.slice(), h: boardHeuristic(b, false, opp), sum: 0, sq: 0, n: 0 });
+        });
+        cands.sort((a, c) => c.h - a.h);
+        // rollouts per option at each stage, and how many options survive to the next
+        const STAGES = [{ n: 10, keep: 20 }, { n: 40, keep: 8 }, { n: 120, keep: 3 }, { n: 320, keep: 1 }];
+        const BUDGET = 3000, seed = (Math.random() * 1e9) | 0;
+        const t0 = Date.now();
+        let pool = cands, stage = 0;
+        // balanced: average result; safe: average minus some spread; aggressive: plus some spread
+        const RISK = { safe: -0.35, balanced: 0, aggressive: 0.35 }[state.mode];
+        const mean = c => {
+            if (!c.n) return -Infinity;
+            const m = c.sum / c.n;
+            return m + RISK * Math.sqrt(Math.max(0, c.sq / c.n - m * m));
+        };
+        function finish() {
+            pool.sort((a, c) => mean(c) - mean(a));
+            const best = pool[0];
+            const place = {};
+            ROWS.forEach(row => { place[row] = best.b[row].filter(id => !fixed[row].includes(id)); });
+            done({ place, discards: best.toss });
+        }
+        function step() {
+            const until = Date.now() + 30;
+            while (Date.now() < until) {
+                const c = pool.find(x => x.n < STAGES[stage].n);
+                if (!c) {
+                    pool.sort((a, x) => mean(x) - mean(a));
+                    pool = pool.slice(0, STAGES[stage].keep);
+                    stage++;
+                    if (stage >= STAGES.length || pool.length <= 1 || Date.now() - t0 > BUDGET) { finish(); return; }
+                    continue;
+                }
+                // same random deals for every option (common random numbers) so they compare fairly
+                const x = rollout(copyBoard(c.b), deck.slice(), mulberry32(seed + c.n), opp);
+                c.sum += x; c.sq += x * x; c.n++;
+            }
+            if (Date.now() - t0 > BUDGET) { finish(); return; }
+            setTimeout(step, 0);
+        }
+        step();
+    }
+
+    // display order inside a row: groups first (QQQQ K), then by rank; jokers as what they became
+    function sortRow(ids) {
+        const e = evalRow(ids);
+        const shown = id => isJoker(id) ? e.subs[id] : id;
+        const cnt = {};
+        ids.forEach(id => { const r = rankOf(shown(id)); cnt[r] = (cnt[r] || 0) + 1; });
+        return ids.slice().sort((a, b) => {
+            const ra = rankOf(shown(a)), rb = rankOf(shown(b));
+            return cnt[rb] - cnt[ra] || rb - ra;
+        });
+    }
+
+    // order for an unfinished row: pairs etc. first, then high to low, jokers last
+    function sortPartial(ids) {
+        const cnt = {};
+        ids.forEach(id => { if (!isJoker(id)) cnt[rankOf(id)] = (cnt[rankOf(id)] || 0) + 1; });
+        const key = id => isJoker(id) ? -1 : cnt[rankOf(id)] * 100 + rankOf(id);
+        return ids.slice().sort((x, y) => key(y) - key(x));
+    }
+
+    // what Best Hand works with: locked cards stay put, this hand's cards (unlocked on the board
+    // + in the hand bar) get placed. Before anything is locked, cards on the board stay put.
+    function streetSetup() {
+        const me = state.board.me;
+        const held = id => state.locked.has(id) || state.relock.has(id);   // relock = unlocked for a moment, still placed
+        const anyLocked = ROWS.some(row => me[row].some(id => id != null && held(id)));
+        const fixed = {}, street = [];
+        ROWS.forEach(row => {
+            fixed[row] = [];
+            me[row].forEach(id => {
+                if (id == null) return;
+                if (!anyLocked || held(id)) fixed[row].push(id); else street.push(id);
+            });
+        });
+        state.hand.forEach(id => street.push(id));
+        return { fixed, street, F: placedCount(fixed) };
+    }
+
+    function applyResult(fixed, r) {
+        state.marked = new Set();
+        ROWS.forEach(row => {
+            const arr = state.board.me[row];
+            const keep = arr.map(id => (id != null && fixed[row].includes(id) ? id : null));
+            r.place[row].forEach(id => state.marked.add(id));
+            let ids;
+            if (!keep.some(id => id != null)) {               // nothing locked here: tidy the row
+                ids = fixed[row].concat(r.place[row]);
+                ids = ids.length === SIZE[row] ? sortRow(ids) : sortPartial(ids);
+                for (let i = 0; i < SIZE[row]; i++) arr[i] = ids[i] == null ? null : ids[i];
+            } else {                                           // locked cards keep their spots
+                const add = r.place[row].slice();
+                for (let i = 0; i < SIZE[row]; i++) arr[i] = keep[i] != null ? keep[i] : (add.length ? add.shift() : null);
+            }
+        });
+        state.hand = r.discards.slice();
+        state.discards = new Set(r.discards);
+        state.sel = null;
+        state.result = { text: '', kind: '' };
+    }
+
+    // how Best Hand plays this hand, or null while the hand isn't full yet
+    // (first hand: all 5 cards, then 3; Fantasyland: 14 or more)
+    function bestMode() {
+        if (!handSize()) return null;
+        const { street, F } = streetSetup(), n = street.length;
+        if (state.fl.me) return F + n >= 14 ? 'exact' : null;
+        if (n >= 13 - F) return 'exact';
+        if (state.street.me === 0) return n && F + n === 5 ? n : null;   // some of the 5 may be down already
+        return n === 3 ? 2 : null;
+    }
+    // Best Hand shows when the hand is full (or to take back what it just placed)
+    const bestPlaced = () => [...state.marked].some(id => { const l = locate(id); return l.zone === 'slot' && l.p === 'me' && !state.locked.has(id); });
+    const bestVisible = () => bestPlaced() || bestMode() != null;
+
+    let solveId = 0;                                      // bumped by Reset: a Best Hand still thinking is dropped
+    function runBestHand() {
+        if (state.solving) return;
+        if (bestPlaced()) {           // Clear: every unset card on my board goes back to the hand
+            const mine = boardIds('me').filter(id => !state.locked.has(id));
+            mine.forEach(id => { const l = locate(id); state.board.me[l.row][l.i] = null; });
+            state.hand = mine.concat(state.hand);
+            state.marked.clear(); state.discards.clear();
+            render(); return;
+        }
+        const mode = bestMode();
+        if (mode == null) return;
+        const { fixed, street } = streetSetup();
+        const ticket = ++solveId;
+        state.solving = true;
+        state.result = { text: '', kind: '' };
+        render();
+        const finish = r => {
+            if (ticket !== solveId) return;                   // Reset was pressed while this one was thinking
+            state.solving = false;
+            if (r.error) { render(); return; }
+            applyResult(fixed, r);
+            render();
+        };
+        setTimeout(() => {
+            if (mode === 'exact') finish(solve(fixed, street));
+            else solvePartial(fixed, street, mode, finish);
+        }, 30);
+    }
+
+    // ── locking hands ──
+    // Neither player in Fantasyland: both lock each hand, then both move on to the next one.
+    // A player in Fantasyland locks once (full board); the other keeps locking hand by hand.
+    function boardIds(p) {
+        const out = [];
+        ROWS.forEach(row => state.board[p][row].forEach(id => id != null && out.push(id)));
+        return out;
+    }
+    const done = p => state.street[p] >= 5;
+    // cards for my current hand: 5 first, then 3 (Fantasyland 17); none once locked
+    const handSize = () => (done('me') || state.waiting.me) ? 0 : state.fl.me ? 17 : state.street.me === 0 ? 5 : 3;
+    const isNew = id => !state.locked.has(id) && !state.relock.has(id);
+    function streetCount() {
+        return boardIds('me').filter(isNew).length + state.hand.length;
+    }
+    // this hand is used up: all 5 on the first hand, 2 of 3 after (Fantasyland: a full board)
+    function handComplete(p) {
+        if (done(p) || state.waiting[p]) return false;
+        const ids = boardIds(p), fresh = ids.filter(isNew).length;
+        if (!fresh) return false;
+        if (state.fl[p]) return ids.length === 13;
+        if (state.street[p] === 0) return fresh === 5 && (p === 'opp' || state.hand.length === 0);
+        return fresh === 2 && (p === 'opp' || state.hand.length <= 1);
+    }
+    // cards unlocked with their dot that are still unlocked (on this board, or the escalator for me)
+    function relockPending(p) {
+        const ids = boardIds(p);
+        if (p === 'me') state.esc.forEach(id => id != null && ids.push(id));
+        return ids.some(id => state.relock.has(id) && !state.locked.has(id));
+    }
+    function canLock(p) {
+        p = p || 'me';
+        if (state.fl[p]) return false;                       // Fantasyland: no Lock needed
+        return !state.solving && (relockPending(p) || handComplete(p));
+    }
+    function lockHand(p) {
+        p = p || 'me';
+        const complete = handComplete(p);
+        // put back anything that was unlocked with its dot
+        const back = boardIds(p).concat(state.esc.filter(id => id != null));
+        back.forEach(id => { if (state.relock.has(id)) { state.locked.add(id); state.relock.delete(id); } });
+        if (complete) {
+            boardIds(p).forEach(id => state.locked.add(id));
+            state.esc.forEach(id => id != null && state.locked.add(id));
+            if (p === 'me') {
+                state.hand.forEach(id => state.dead.add(id));     // the leftover card was this hand's discard
+                state.hand = [];
+                state.discards.clear();
+                state.marked.clear();
+            }
+            if (state.fl[p]) state.street[p] = 5;
+            else if (!state.fl.me && !state.fl.opp) {
+                state.waiting[p] = true;
+                if (state.waiting.me && state.waiting.opp) {      // both locked: next hand
+                    state.street.me++; state.street.opp++;
+                    state.waiting = { opp: false, me: false };
+                }
+            } else state.street[p]++;
+        }
+        state.sel = null;
+        state.result = { text: '', kind: '' };
+    }
+
+    // ─────────────────────────── moving cards ───────────────────────────
+    function locate(id) {
+        for (const p of ['opp', 'me']) for (const row of ROWS) {
+            const i = state.board[p][row].indexOf(id);
+            if (i !== -1) return { zone: 'slot', p, row, i };
+        }
+        let i = state.hand.indexOf(id);
+        if (i !== -1) return { zone: 'hand', i };
+        i = state.esc.indexOf(id);
+        if (i !== -1) return { zone: 'esc', i };
+        return { zone: 'pool' };
+    }
+
+    function getAt(loc) {
+        if (loc.zone === 'slot') return state.board[loc.p][loc.row][loc.i];
+        if (loc.zone === 'esc') return state.esc[loc.i];
+        return null;
+    }
+
+    function setAt(loc, id) {
+        if (loc.zone === 'slot') state.board[loc.p][loc.row][loc.i] = id;
+        else if (loc.zone === 'esc') state.esc[loc.i] = id;
+        else if (loc.zone === 'hand') { if (id != null) state.hand.splice(loc.i, 0, id); }
+    }
+
+    function myCount() {
+        return ROWS.reduce((n, row) => n + state.board.me[row].filter(x => x != null).length, 0) + state.hand.length;
+    }
+
+    function parseDrop(str) {
+        if (!str) return null;
+        const p = str.split(':');
+        if (p[0] === 'slot') return { zone: 'slot', p: p[1], row: p[2], i: +p[3] };
+        if (p[0] === 'esc') return { zone: 'esc', i: +p[1] };
+        if (p[0] === 'hand') return { zone: 'hand', i: state.hand.length };
+        if (p[0] === 'pool') return { zone: 'pool' };
+        return null;
+    }
+
+    // escalator slot i only holds rank i+2 of the chosen suit
+    const escCard = i => state.escSuit * 13 + i;
+    const fitsEsc = id => !isJoker(id) && suitOf(id) === state.escSuit && rankOf(id) <= 9;
+
+    function moveCard(id, dest) {
+        if (state.locked.has(id)) return;
+        const src = locate(id);
+        if (dest.zone === 'esc') {
+            if (!fitsEsc(id)) return;
+            dest = { zone: 'esc', i: rankOf(id) - 2 };       // snaps to its own slot
+        }
+        if (dest.zone === src.zone && dest.zone !== 'slot' && dest.zone !== 'esc') return;
+        if (dest.zone === 'hand' && src.zone !== 'hand' && !(src.zone === 'slot' && src.p === 'me' && !state.locked.has(id)) && streetCount() >= handSize()) {
+            return;
+        }
+        const other = dest.zone === 'esc' ? null : getAt(dest);
+        if (other != null && state.locked.has(other)) return;
+        if (src.zone === 'slot') state.board[src.p][src.row][src.i] = null;
+        else if (src.zone === 'esc') state.esc[src.i] = null;
+        else if (src.zone === 'hand') { state.hand.splice(src.i, 1); if (dest.zone === 'hand' && dest.i > src.i) dest.i--; }
+        if (other != null && other !== id && src.zone !== 'pool') {
+            if (src.zone === 'esc') { /* a board card can't go into the escalator: it returns to the pool */ }
+            else setAt(src, other);
+        }
+        if (dest.zone !== 'pool') setAt(dest, id);
+        state.marked.clear();
+        state.discards.clear();
+        state.result = { text: '', kind: '' };
+    }
+
+    // ─────────────────────────── rendering ───────────────────────────
+    function cardHTML(id, opts) {
+        opts = opts || {};
+        const cls = ['card'];
+        if (state.sel === id) cls.push('selected');
+        if (state.discards.has(id)) cls.push('discard');
+        const shown = isJoker(id) && opts.as != null ? opts.as : id;
+        let inner;
+        if (isJoker(shown)) {
+            cls.push('j');
+            inner = `<span class="rk jicon">J</span><svg class="st" viewBox="0 0 24 24">${SUIT_SVG.star}</svg>`;
+        } else {
+            const s = SUITS[suitOf(shown)];
+            const r = rankOf(shown);
+            cls.push(isJoker(id) ? 'j' : s);
+            inner = `<span class="rk${r === 10 ? ' ten' : ''}">${rankChar(r)}</span>` +
+                `<svg class="st" viewBox="0 0 24 24">${SUIT_SVG[s]}</svg>`;
+        }
+        if (state.locked.has(id)) { inner += '<span class="lock"></span>'; cls.push('locked'); }
+        if (opts.used) return `<div class="${cls.join(' ')} used">${inner}</div>`;   // display only
+        return `<div class="${cls.join(' ')}" data-id="${id}">${inner}</div>`;
+    }
+
+    // a card of the escalator suit (2–9) counts once it is on a board
+    function inPlay(id) {
+        for (const p of ['opp', 'me']) for (const row of ROWS) if (state.board[p][row].includes(id)) return true;
+        return false;
+    }
+    const escFilled = i => state.esc[i] != null || inPlay(escCard(i));
+
+    function playerHTML(p, label, st, mu) {
+        const b = state.board[p];
+        const net = mu ? mu.net * escMult() : null;
+        const score = net == null ? null : p === 'me' ? net : -net;
+        const hasSet = ROWS.some(row => b[row].some(id => id != null && state.locked.has(id)));
+        let right = state.fl[p] || !hasSet ? `<button class="pill fl ${state.fl[p] ? 'on' : ''}" data-fl="${p}">Fantasyland</button>` : '';
+        if (p === 'opp' && canLock('opp')) right += '<button class="pill lock" data-lock="opp">Set</button>';
+        if (p === 'me') {
+            if (!state.solving && bestPlaced()) right += '<button class="pill orange" id="best">Clear</button>';
+            else if (state.solving || bestVisible()) right += `<button class="pill green" id="best" ${state.solving ? 'disabled' : ''}>Best Hand</button>`;
+            if (canLock('me')) right += '<button class="pill lock" data-lock="me">Set</button>';
+        }
+        let html = `<div class="player-head"><span class="name">${label}</span>` +
+            (score != null ? `<span class="score ${score >= 0 ? 'pos' : 'neg'}">${score >= 0 ? '+' : '−'}${Math.abs(score)}</span>` : '') +
+            `<div class="right">${right}</div></div><div class="board">`;
+        ROWS.forEach((row, ri) => {
+            const r = st.rows[row];
+            let lab = '';
+            if (r) {
+                lab = `<span>${r.name}</span>`;
+                if (st.full && st.foul) { if (ri === 0) lab += '<span class="badge foul">FOUL</span>'; }
+                else if (r.roy) lab += `<span class="badge roy">+${r.roy}</span>`;
+            }
+            const cells = b[row].map((id, i) => id == null
+                ? `<div class="slot" data-drop="slot:${p}:${row}:${i}"></div>`
+                : `<div data-drop="slot:${p}:${row}:${i}">${cardHTML(id, { as: r && isJoker(id) ? r.e.subs[id] : null })}</div>`).join('');
+            let bar = '<div></div>';
+            if (mu) {
+                const d = p === 'me' ? mu.res[row] : -mu.res[row];
+                bar = `<div class="bar ${d > 0 ? 'win' : d < 0 ? 'lose' : 'tie'}"></div>`;
+            }
+            html += `<div class="row"><div class="row-label">${lab}</div><div class="cards">${cells}</div>${bar}</div>`;
+        });
+        return html + '</div>';
+    }
+
+    // a player in Fantasyland never needs to lock: anyone waiting on them moves on right away
+    function settle() {
+        for (const p of ['me', 'opp']) {
+            const o = p === 'me' ? 'opp' : 'me';
+            if (state.fl[p]) state.waiting[p] = false;
+            else if (state.waiting[p] && (state.fl[o] || done(o))) { state.waiting[p] = false; state.street[p]++; }
+        }
+        if (state.waiting.me && state.waiting.opp) { state.waiting = { opp: false, me: false }; state.street.me++; state.street.opp++; }
+    }
+
+    function render() {
+        settle();
+        const sOpp = status('opp'), sMe = status('me');
+        const mu = matchup(sMe, sOpp);
+        document.getElementById('opp').innerHTML = playerHTML('opp', 'Opponent', sOpp, mu);
+        document.getElementById('me').innerHTML = playerHTML('me', 'Player', sMe, mu);
+
+        const esc = document.getElementById('escalator');
+        esc.hidden = !state.escOn;
+        let firstEmpty = 0;
+        while (firstEmpty < 8 && escFilled(firstEmpty)) firstEmpty++;
+        esc.innerHTML = `<div class="esc-mult"><b>×${escMult()}</b></div><div class="esc-slots">` +
+            state.esc.map((id, i) => id == null && inPlay(escCard(i))
+                ? `<div>${cardHTML(escCard(i), { used: true })}</div>`
+                : id == null
+                ? `<div class="slot sil ${i === firstEmpty ? 'next' : ''}" data-drop="esc:${i}" data-esc-slot="${i}"><span class="rk">${i + 2}</span><svg class="st" viewBox="0 0 24 24">${SUIT_SVG[SUITS[state.escSuit]]}</svg></div>`
+                : `<div data-drop="esc:${i}">${cardHTML(id)}</div>`).join('') + '</div>';
+        document.getElementById('esc-toggle').className = 'pill esc' + (state.escOn ? ' on' : '');
+        document.getElementById('esc-toggle').hidden = state.locked.size > 0;
+        document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+
+        document.getElementById('tray').innerHTML = state.hand.map(id => cardHTML(id)).join('');
+        document.getElementById('tray-count').textContent = handSize()
+            ? `${streetCount()} / ${handSize()}`
+            : (done('me') ? 'Done' : 'Waiting for opponent');
+
+        const used = new Set();
+        for (const p of ['opp', 'me']) ROWS.forEach(row => state.board[p][row].forEach(id => id != null && used.add(id)));
+        state.hand.forEach(id => used.add(id));
+        state.esc.forEach(id => id != null && used.add(id));
+        state.dead.forEach(id => used.add(id));
+        let pool = '';
+        for (let s = 0; s < 4; s++) {
+            pool += '<div class="pool-grid">';
+            for (let r = 12; r >= 0; r--) {   // A K Q … 2
+                const id = s * 13 + r;
+                pool += used.has(id) ? '<div class="slot"></div>' : cardHTML(id);
+            }
+            pool += '</div>';
+        }
+        pool += '<div class="pool-grid">' + [52, 53].map(id => used.has(id) ? '<div class="slot"></div>' : cardHTML(id)).join('') + '</div>';
+        document.getElementById('pool').innerHTML = pool;
+
+        const res = document.getElementById('result');
+        res.textContent = state.result.text;
+        res.className = 'result' + (state.result.kind ? ' ' + state.result.kind : '');
+        document.getElementById('picker').hidden = !pickTarget;
+    }
+
+    // ── card picker: tap an empty box (or the hand bar) and choose from the cards still available ──
+    let pickTarget = null;
+    function openPicker(target) { pickTarget = target; state.sel = null; render(); }
+    function closePicker() { pickTarget = null; render(); }
+    function pick(id) {
+        const t = pickTarget;
+        if (t.zone === 'hand') t.i = state.hand.length;
+        moveCard(id, t);
+        if (t.zone !== 'hand') pickTarget = null;          // a box takes one card; the hand stays open for more
+        render();
+    }
+
+
+    // ─────────────────────────── input: drag, tap, double-tap ───────────────────────────
+    let pending = null, drag = null, lastTap = { id: null, t: 0 };
+
+    document.addEventListener('pointerdown', e => {
+        const el = e.target.closest('.card[data-id]');
+        if (!el || e.button > 0 || state.solving) return;
+        if (el.closest('#picker')) { pick(+el.dataset.id); return; }
+        if (state.locked.has(+el.dataset.id)) return;
+        pending = { id: +el.dataset.id, el, x: e.clientX, y: e.clientY };
+    });
+
+    document.addEventListener('pointermove', e => {
+        if (!pending) return;
+        if (!drag) {
+            if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < 6) return;
+            const r = pending.el.getBoundingClientRect();
+            const ghost = pending.el.cloneNode(true);       // an exact copy follows the pointer
+            ghost.classList.add('ghost');
+            ghost.classList.remove('selected');
+            ghost.style.width = r.width + 'px';
+            ghost.style.height = r.height + 'px';
+            document.body.appendChild(ghost);
+            drag = { ghost, dx: pending.x - r.left, dy: pending.y - r.top, over: null };
+        }
+        drag.ghost.style.left = (e.clientX - drag.dx) + 'px';
+        drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+        const t = document.elementFromPoint(e.clientX, e.clientY);
+        const over = t && t.closest('[data-drop]');
+        if (over !== drag.over) {
+            if (drag.over) drag.over.classList.remove('drop-hover');
+            if (over) over.classList.add('drop-hover');
+            drag.over = over;
+        }
+        e.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('pointerup', () => {
+        if (!pending) return;
+        const id = pending.id;
+        if (drag) {
+            drag.ghost.remove();
+            if (drag.over) drag.over.classList.remove('drop-hover');
+            const dest = drag.over && parseDrop(drag.over.dataset.drop);
+            drag = null; pending = null;
+            if (dest) moveCard(id, dest);
+            state.sel = null;
+            render();
+            return;
+        }
+        pending = null;
+        onTapCard(id);
+    });
+
+    document.addEventListener('pointercancel', () => {
+        if (drag) { drag.ghost.remove(); if (drag.over) drag.over.classList.remove('drop-hover'); }
+        drag = null; pending = null;
+        render();
+    });
+
+    function onTapCard(id) {
+        const now = Date.now();
+        const loc = locate(id);
+        if (lastTap.id === id && now - lastTap.t < 350 && loc.zone !== 'pool') {   // double-tap: back to pool
+            moveCard(id, { zone: 'pool' });
+            state.sel = null;
+            lastTap = { id: null, t: 0 };
+            render();
+            return;
+        }
+        lastTap = { id, t: now };
+        if (loc.zone === 'esc') { moveCard(id, { zone: 'pool' }); render(); return; }   // tap an escalator card to remove it
+        if (state.sel != null && state.sel !== id && loc.zone !== 'pool' && loc.zone !== 'hand') {
+            moveCard(state.sel, loc);
+            state.sel = null;
+        } else {
+            state.sel = state.sel === id ? null : id;
+        }
+        render();
+    }
+
+    // tap an empty slot, the hand tray or the pool with a card selected
+    document.addEventListener('click', e => {
+        if (e.target.closest('.card') || state.solving) return;   // nothing moves while Best Hand is thinking
+        const escSlot = e.target.closest('[data-esc-slot]');
+        if (escSlot && state.sel == null) {               // tap an empty escalator slot: fill it
+            const id = escCard(+escSlot.dataset.escSlot);
+            if (locate(id).zone === 'pool') { moveCard(id, { zone: 'esc' }); render(); }
+            return;
+        }
+        if (pickTarget) { if (e.target.id === 'picker') closePicker(); return; }
+        const zone = e.target.closest('[data-drop]');
+        if (!zone) return;
+        const dest = parseDrop(zone.dataset.drop);
+        if (!dest) return;
+        if (state.sel == null) { if (dest.zone === 'slot' || dest.zone === 'hand') openPicker(dest); return; }
+        moveCard(state.sel, dest); state.sel = null; render();
+    });
+
+    document.addEventListener('click', e => {
+        const fl = e.target.closest('[data-fl]');
+        if (fl) {
+            const p = fl.dataset.fl;
+            state.fl[p] = !state.fl[p];
+            // switched back off (a mis-tap) after this hand was locked: the board still shows it locked, so keep waiting
+            if (!state.fl[p] && !done(p) && boardIds(p).filter(id => state.locked.has(id) || state.relock.has(id)).length === 5 + 2 * state.street[p]) state.waiting[p] = true;
+            state.result = { text: '', kind: '' }; render(); return;
+        }
+        const md = e.target.closest('[data-mode]');
+        if (md) { state.mode = md.dataset.mode; render(); return; }
+        if (e.target.closest('#best')) { runBestHand(); return; }
+        const lk = e.target.closest('[data-lock]');
+        if (lk) { lockHand(lk.dataset.lock); render(); return; }
+        if (e.target.closest('#esc-toggle')) { state.escOn = !state.escOn; render(); return; }
+        if (e.target.closest('#reset')) {
+            solveId++; state.solving = false;
+            const anyOnBoard = ['opp', 'me'].some(q => ROWS.some(row => state.board[q][row].some(id => id != null)));
+            const handOver = ROWS.every(row => state.board.me[row].every(id => id != null));   // my board is full: next hand
+            if (anyOnBoard && !handOver) {         // first press: clear both boards (cards go back to the pool)
+                state.board = { opp: emptyBoard(), me: emptyBoard() };
+                state.sel = null; state.marked.clear(); state.discards.clear();
+                state.locked.clear(); state.relock.clear();
+                state.street = { opp: 0, me: 0 }; state.waiting = { opp: false, me: false };
+                render(); return;
+            }
+            state.board = { opp: emptyBoard(), me: emptyBoard() };
+            state.hand = []; state.esc = Array(8).fill(null);
+            state.sel = null; state.marked.clear(); state.discards.clear();
+            state.locked.clear(); state.dead.clear(); state.relock.clear();
+            state.street = { opp: 0, me: 0 }; state.waiting = { opp: false, me: false };
+            state.result = { text: '', kind: '' };
+            render();
+        }
+    });
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && pickTarget) closePicker(); });
+
+    window.__ofcp = { state, render, solve, solvePartial, status, runBestHand, escMult, canLock, lockHand, streetSetup,
+        HP, boardHeuristic, finalScore, eachOption, rollout, FL_VALUE, scoreEvals, oppContext,
+        evalRow, royalty, escMultFor, boardSet, unseenDeck, rowPot, foulRisk, FIELD, MODE_FL, flValue,
+        flEntry, flStays, rowPoints, combos, handSize, applyResult, evalCache };   // console / testing hook
+    render();
+})();
+</script>
+</body>
+</html>

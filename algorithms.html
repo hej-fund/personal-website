@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Algorithms — Rohan Hejmadi</title>
+    <meta name="description" content="Algorithms by Rohan Hejmadi.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300&family=Jost:wght@300;400&display=swap" rel="stylesheet">
+    <link rel="icon" href="favicon.svg?v=8" type="image/svg+xml">
+    <link rel="canonical" href="https://rohanhejmadi.com/algorithms.html">
+    <meta property="og:title" content="Algorithms — Rohan Hejmadi">
+    <meta property="og:description" content="Algorithms by Rohan Hejmadi.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://rohanhejmadi.com/algorithms.html">
+    <link rel="stylesheet" href="assets/styles.css?v=8">
+    <style>
+        .project-card--ofcp {
+            position: relative;
+            overflow: hidden;
+            border-color: rgba(255,255,255,1);
+            background: transparent;
+        }
+
+        .project-card-bg {
+            position: absolute;
+            inset: 0;
+            background: center/cover no-repeat;
+            z-index: 0;
+        }
+
+        .project-card--ofcp .project-card-bg {
+            background-image: url('assets/ofcp-cover.jpg');
+        }
+
+        .project-card--ofcp .project-label,
+        .project-card--ofcp h2,
+        .project-card--ofcp .btn {
+            position: relative;
+            z-index: 2;
+        }
+
+        .project-card--ofcp h2,
+        .project-card--ofcp .project-label {
+            text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+            color: rgba(255, 255, 255, 1);
+        }
+
+        .project-card--ofcp:hover { border-color: rgba(255,255,255,1); }   /* same as the other photo cards */
+
+        /* "OFCP SOLVER" spelled on playing cards, suits rotating ♠ ♥ ♦ ♣ (same look as the solver's cards) */
+        .card-title { display: flex; flex-wrap: wrap; gap: 8px 10px; --cw: 24px; }
+        /* sits lower in the card (needs .project-card in the selector to beat the site's ".project-card h2 { margin: 0 }") */
+        .project-card .card-title { margin: 12px 0 14px; }
+        .ct-word { display: flex; gap: 3px; }
+        .pcard {
+            position: relative;
+            width: var(--cw);
+            height: calc(var(--cw) * 1.36);
+            border-radius: calc(var(--cw) * 0.1);
+            container-type: inline-size;
+            overflow: hidden;
+            color: #fff;
+            font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+            font-weight: 700;
+            text-shadow: none;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 4px rgba(0, 0, 0, 0.18), 0 2px 5px rgba(0, 0, 0, 0.45);
+        }
+        .pcard.s { background: linear-gradient(180deg, #4a4d54 0%, #33363c 55%, #2a2c31 100%); }
+        .pcard.h { background: linear-gradient(180deg, #f0564b 0%, #dc3d33 55%, #c8322a 100%); }
+        .pcard.d { background: linear-gradient(180deg, #4386f2 0%, #2c6fe0 55%, #235fca 100%); }
+        .pcard.c { background: linear-gradient(180deg, #2fb86a 0%, #219f57 55%, #1a8a4b 100%); }
+        .pc-rk { position: absolute; left: 7%; top: -1%; font-size: 64cqw; line-height: 1; letter-spacing: -0.03em; }
+        .pc-st { position: absolute; right: 6%; bottom: 5%; width: 58%; fill: #fff; }
+    </style>
+</head>
+<body>
+
+<header class="site-nav">
+    <a href="/" class="nav-brand" aria-label="Home"><img src="assets/logo-256.png?v=1" alt="" width="34" height="34"></a>
+    <nav class="nav-links">
+        <a href="about.html">About</a>
+        <a href="projects.html" aria-current="page">Projects</a>
+        <a href="stats.html">Stats</a>
+    </nav>
+    <button class="btn-report">Report Bug</button>
+</header>
+
+<div class="page-hero">
+    <a href="projects.html" class="back-btn">
+        <span class="back-arrow">&#8592;</span>
+        <span>Back</span>
+    </a>
+
+    <div class="page-content">
+        <p class="eyebrow">Projects</p>
+        <h1>Algorithms</h1>
+
+        <div class="projects-grid">
+            <div class="project-card project-card--ofcp">
+                <div class="project-card-bg"></div>
+                <p class="project-label" style="position: absolute; top: 1rem; right: 1rem; margin: 0; z-index: 2;">01</p>
+                <h2 class="card-title" aria-label="OFCP Solver"><span class="ct-word"><span class="pcard s"><span class="pc-rk">O</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/></svg></span><span class="pcard h"><span class="pc-rk">F</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/></svg></span><span class="pcard d"><span class="pc-rk">C</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 1.8 21 12l-9 10.2L3 12z"/></svg></span><span class="pcard c"><span class="pc-rk">P</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/></svg></span></span><span class="ct-word"><span class="pcard s"><span class="pc-rk">S</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/></svg></span><span class="pcard h"><span class="pc-rk">O</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/></svg></span><span class="pcard d"><span class="pc-rk">L</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 1.8 21 12l-9 10.2L3 12z"/></svg></span><span class="pcard c"><span class="pc-rk">V</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 2.5a4.2 4.2 0 0 0-3.6 6.3 4.2 4.2 0 1 0 2.6 6.9V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.3a4.2 4.2 0 1 0 2.6-6.9A4.2 4.2 0 0 0 12 2.5z"/></svg></span><span class="pcard s"><span class="pc-rk">E</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 2C9.2 5.8 4 8.8 4 13a4 4 0 0 0 7 2.6V17c0 2-1 3-3 4h8c-2-1-3-2-3-4v-1.4A4 4 0 0 0 20 13c0-4.2-5.2-7.2-8-11z"/></svg></span><span class="pcard h"><span class="pc-rk">R</span><svg class="pc-st" viewBox="0 0 24 24"><path d="M12 21.2s-8.4-5.4-8.4-11.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 11.4-8.4 11.4z"/></svg></span></span></h2>
+                <a href="algorithms/ofcp_solver.html" class="btn" style="margin-top: auto;">Open</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="scripts/report-bug.js"></script>
+<script src="scripts/mobile-scroll.js?v=4"></script>
+</body>
+</html>
