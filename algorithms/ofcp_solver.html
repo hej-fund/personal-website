@@ -1307,7 +1307,7 @@
         return mult * (roy + pOF * 6 + (1 - pOF) * (rows - oppRoy)) + fl;
     }
     // each Fantasyland earned (stay, plus one in reserve for meeting both stay conditions) is worth a 14-card Fantasyland
-    const MODE_FL = { safe: 3, balanced: 6, aggressive: 12 };      // how much each style leans on Fantasyland
+    const MODE_FL = { safe: 3, balanced: 6, aggressive: 9 };      // how much each style leans on Fantasyland
     const flValue = (T, B, inFL) => MODE_FL[state.mode] * (inFL ? flStays(T, B) * FL_VALUE[14] : (FL_VALUE[flEntry(T)] || 0));
 
     // every way to put `cards` into the open slots of board b (calls back with them placed)
