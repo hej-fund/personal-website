@@ -985,9 +985,9 @@
         // arithmetic as scoreEvals, and ties still go to the first one found in the same order as before.
         const nB = B.length, nM = M.length, nT = T.length;
         const pOF = opp.full ? (opp.foul ? 1 : 0) : (opp.pOF != null ? opp.pOF : FIELD.foul);
-        const oRoy = opp.full ? opp.roy : FIELD.roy;
+        const oRoy = opp.full ? opp.roy : (opp.field || FIELD).roy;
         const modeFL = MODE_FL[state.mode];
-        const FLV = [0, 1, 2].map(s => modeFL * (s * FL_VALUE[14]));          // in Fantasyland: stays → value
+        const FLV = [0, 1, 2].map(s => modeFL * (s * FL_STAY));          // in Fantasyland: stays → value
         const handBits = hand.map(id => id < 8 ? 1 << id : 0);
         const parts = (L, row) => {
             const n = L.length, P = { v: new Float64Array(n), roy: new Float64Array(n), w: new Float64Array(n),
@@ -1109,7 +1109,10 @@
     //   value(N) = avg royalties + avg row/scoop points of an exactly-solved N-card hand
     //              − the same for a normal 5-3-3 hand (10.7) + P(stay) × value(14)
     //   measured: 14 cards 15.1 roy, 42% stay · 15: 19.6, 53% · 16: 21.1, 68% · 17: 28.6, 80%
+    // measured with the escalator on: FL 14/15/16/17 worth 19.4/31.2/49.0/59.5 over 3 hands; reshaping the table to that
+    // lost in matches (-1.0 +- 0.6 per hand) with MODE_FL at 6x, so the escalator-off shape stays
     const FL_VALUE = { 14: 11.1, 15: 17.5, 16: 21.0, 17: 30.7 };
+    const FL_STAY = 11.1;                                   // each Fantasyland stay earned while in Fantasyland
     const PF = [1, 0.45, 0.2, 0.07, 0.02, 0];             // chance to complete a flush needing n more
     const PS = [1, 0.33, 0.13, 0.04, 0.01, 0];            // … a straight needing n more
     const POP = Array.from({ length: 32 }, (_, i) => (i & 1) + ((i >> 1) & 1) + ((i >> 2) & 1) + ((i >> 3) & 1) + ((i >> 4) & 1));
@@ -1189,10 +1192,12 @@
     // The field: 200 boards played by this solver (5-3-3, no Fantasyland), used as "a real opponent"
     // when their board isn't known: each row's values (sorted), how often they foul, average royalties.
     const FIELD = {"top":[480000,550144,623104,624128,685312,692992,693504,693504,694272,746240,754432,755456,762880,815872,816640,820480,820736,820992,825344,833280,833536,833792,833792,869120,881664,881664,885504,886016,886528,890112,890368,890368,890624,890880,893696,894976,895232,899072,899584,901888,902144,902144,902400,902400,902912,903168,903424,903424,903936,934656,938752,939008,943104,951808,952064,952064,954880,955392,956416,958976,960256,960512,964096,964096,965120,965120,967680,967936,967936,968192,968192,968192,968192,968448,968704,968704,969216,969216,969472,971520,971776,972032,972032,972544,973312,973568,973568,973568,973824,973824,973824,973824,973824,1232896,1232896,1286144,1294336,1368064,1392640,1433600,1433600,1474560,1478656,1490944,1490944,1519616,1560576,1581056,1622016,1630208,1658880,1667072,1757184,1761280,1810432,1843200,1843200,1847296,1851392,1851392,1851392,1863680,1863680,1871872,1871872,1875968,1880064,1880064,1880064,1880064,1892352,1912832,1912832,1916928,1921024,1925120,1925120,1925120,1929216,1933312,1933312,1937408,1937408,1937408,1937408,1941504,1941504,1941504,1941504,1945600,1949696,1949696,1957888,1957888,1974272,1982464,1986560,1994752,1994752,1994752,2007040,2007040,2007040,2011136,2011136,2015232,2015232,2015232,2019328],"mid":[829814,890450,895043,895362,904068,904088,973703,973719,973734,973993,1239904,1296480,1410880,1422368,1436288,1496896,1501728,1541712,1541712,1554464,1562912,1566272,1567328,1567552,1628816,1632608,1633312,1680944,1685040,1689632,1693504,1694496,1694624,1733664,1755952,1760400,1763424,1763712,1825952,1828896,1860896,1882160,1882496,1895280,1895312,1917728,1938464,1938720,1952032,1961136,1983264,1987616,1991728,1996080,2004288,2004784,2004832,2005072,2005088,2008112,2008896,2009136,2009376,2012192,2012448,2012704,2013232,2016848,2017072,2017088,2017360,2017856,2018208,2022032,2304768,2373376,2437632,2439936,2500608,2500864,2502144,2508544,2568704,2569216,2570496,2631168,2636032,2644224,2644480,2651136,2651648,2653184,2653696,2695936,2696960,2701056,2702848,2712064,2720512,2769664,2782720,2783488,2787584,2834944,2856704,2861056,2901248,2907392,2917632,2919680,2962688,2963456,2975744,2980352,2986496,3025920,3028224,3041024,3044864,3046400,3056640,3058432,3336192,3337216,3359232,3372288,3385344,3387904,3389184,3400960,3432960,3442176,3455232,3490560,3560192,3597056,3625728,3655680,3695872,3711488,3712000,3712256,3717632,3752448,3769856,3778048,3785984,3786752,3787520,3790336,3835136,3839232,3860480,3899904,3909632,3918336,4030976,4032000,4521984,4521984,4587520,4849664,4980736,5046272,5111808,6076226,6137923,6208066,6216595],"bot":[974009,1225776,1620592,2017312,2303488,2369024,2370816,2439680,2510336,2571776,2573824,2575104,2644224,2710272,2763520,2840064,2861056,2913280,2914816,2919168,2989056,2989056,3041536,3311360,3326720,3328768,3380224,3380992,3437312,3467008,3498496,3507968,3516672,3556096,3576576,3585280,3707648,3778560,3791360,3891968,3900416,3904256,3909120,3917824,3918336,3973632,3974400,3975168,4044544,4057856,4109568,4521984,4587520,4718592,4718592,4784128,4784128,4849664,4915200,4915200,4915200,4980736,4980736,5046272,5111808,5111808,5862978,5867075,5932082,5932338,5936963,5998418,6002482,6002531,6002805,6002805,6005810,6005810,6006595,6006610,6006882,6006882,6059602,6071619,6072437,6072675,6076466,6076787,6125106,6129458,6133876,6137138,6142051,6142068,6142326,6142530,6145618,6146115,6146661,6146916,6190642,6194498,6194738,6194772,6199124,6203234,6203732,6206514,6207602,6207858,6208134,6211698,6211940,6212163,6212500,6215250,6215250,6216019,6216035,6216052,6216341,6216343,6216595,6216852,6216868,6216888,6447104,6496256,6508544,6516736,6574080,6590464,6606848,6701056,6823936,6836224,6844416,6889472,6897664,6897664,6922240,6991872,7024640,7028736,7032832,7032832,7049216,7094272,7118848,7528448,7614464,7630848,7770112,7811072,7888896,7970816,8019968,8048640,8052736,8077312,8310784,8781824,8781824,8781824,8781824,8912896,8912896,8912896,9240576],"foul":0.155,"roy":7.41};
+    // A hidden opponent in Fantasyland: 300 Fantasyland boards played by this solver (they never fouled; ~19.8 royalties)
+    const FIELD_FL = {"top":[549888,689664,763136,763904,812288,816128,820480,824576,825088,825344,829440,833536,834048,890624,893952,893952,894464,895232,895232,899072,901632,902400,903168,903168,903424,903424,903680,903680,903680,903936,903936,903936,947456,956416,960768,963328,964096,964608,964864,964864,967680,968960,969216,969216,969472,969472,969472,969472,971264,972288,972800,973056,973056,973056,973312,973568,973568,973568,973568,973824,973824,973824,973824,1236992,1339392,1343488,1355776,1421312,1486848,1495040,1540096,1544192,1548288,1560576,1560576,1581056,1589248,1589248,1597440,1601536,1630208,1630208,1630208,1646592,1667072,1671168,1679360,1687552,1687552,1687552,1691648,1691648,1712128,1728512,1753088,1757184,1757184,1761280,1761280,1777664,1789952,1794048,1794048,1798144,1798144,1802240,1802240,1802240,1810432,1818624,1818624,1822720,1826816,1843200,1855488,1855488,1863680,1863680,1871872,1875968,1875968,1880064,1880064,1880064,1888256,1888256,1888256,1888256,1888256,1892352,1892352,1892352,1892352,1892352,1908736,1912832,1925120,1929216,1929216,1933312,1937408,1937408,1937408,1937408,1941504,1941504,1941504,1941504,1941504,1941504,1945600,1945600,1945600,1945600,1945600,1945600,1949696,1949696,1949696,1949696,1949696,1949696,1949696,1949696,1957888,1957888,1957888,1957888,1957888,1957888,1957888,1978368,1982464,1982464,1990656,1990656,1994752,1994752,1998848,2002944,2002944,2002944,2007040,2011136,2011136,2011136,2011136,2015232,2015232,2015232,2015232,2015232,2015232,2015232,2015232,2015232,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,2019328,3342336,3342336,3342336,3342336,3407872,3473408,3473408,3538944,3538944,3538944,3538944,3538944,3538944,3604480,3604480,3604480,3604480,3604480,3604480,3670016,3670016,3670016,3670016,3735552,3735552,3735552,3735552,3735552,3735552,3735552,3735552,3735552,3801088,3801088,3801088,3801088,3866624,3866624,3866624,3866624,3866624,3866624,3866624,3866624,3932160,3932160,3932160,3932160,3932160,3932160,3932160,3932160,3932160,3932160,3932160,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,3997696,4063232,4063232,4063232,4063232,4063232,4063232,4063232,4063232,4063232,4063232],"mid":[951875,956531,1214304,1284192,1349728,1406512,1624688,1632912,1680960,1681488,1689648,1734192,1764416,1799760,1808160,1829424,1829968,1869344,1873472,1889824,1894752,1895792,1935200,1943088,1947680,1951040,1952064,2009392,2009424,2012752,2013248,2018144,2018208,2022512,2303232,2304768,2305024,2369536,2434048,2504704,2510080,2511616,2513152,2571520,2572800,2573056,2574336,2577152,2577408,2581504,2630400,2638592,2643712,2644224,2645248,2647296,2648320,2651392,2651392,2652928,2653440,2697216,2701312,2703872,2706432,2709504,2713600,2713600,2713600,2717184,2717184,2720768,2770176,2773504,2774016,2774016,2783232,2788096,2790656,2828288,2839552,2840320,2840832,2841600,2843648,2844928,2847744,2861056,2901504,2902272,2902272,2904576,2906112,2917632,2917888,2922240,2930432,2966784,2980608,3324160,3380992,3394048,3568384,3568896,3576320,3712768,3757056,3770112,3790592,3838464,3853056,3860480,3962112,3971072,4010496,4057856,4057856,4110592,4115200,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4521984,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4587520,4653056,4653056,4653056,4653056,4653056,4653056,4653056,4653056,4653056,4718592,4718592,4718592,4718592,4718592,4718592,4718592,4718592,4784128,4784128,4784128,4784128,4784128,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4849664,4915200,4915200,4915200,4980736,4980736,4980736,4980736,4980736,4980736,4980736,4980736,4980736,4980736,5046272,5046272,5046272,5046272,5046272,5046272,5111808,5111808,5111808,5111808,5111808,5111808,5111808,5111808,5111808,5111808,5727538,5862996,5867092,5867346,5867364,5932082,5932611,5936706,5937266,5994066,5998402,5998418,6002259,6002532,6006083,6006834,6007106,6059570,6068035,6072131,6072386,6072643,6072693,6075698,6075714,6076482,6076482,6133058,6141507,6141524,6141762,6142050,6142070,6142307,6142564,6146149,6146435,6146626,6146692,6146708,6146900,6190386,6194754,6207555,6207603,6208149,6211684,6211890,6211940,6211955,6211973,6212230,6212435,6215523,6216259,6216292,6216531,6434816,6455296,6496256,6496256,6504448,6512640,6516736,6516736,6561792,6561792,6565888,6586368,6631424,6643712,6647808,6651904,6696960,6762496,6782976,6823936,6823936,6844416,6864896,6893568,6901760,6909952,6926336,6930432,6975488,7020544,7168000,7172096,7766016],"bot":[2512896,2643712,2697728,2709504,2714368,2763520,2766336,2784000,2844672,2896384,2900480,2960128,2972160,3978240,4097280,4521984,4653056,4718592,4718592,4718592,4718592,4718592,4718592,4784128,4849664,4849664,4915200,4980736,4980736,4980736,4980736,4980736,4980736,4980736,4980736,5046272,5046272,5111808,5111808,5111808,5111808,5788722,5866546,5928242,5936723,5936963,5936995,5998386,6006626,6007139,6007158,6063700,6068323,6072659,6076210,6076259,6076466,6076516,6076790,6077029,6133331,6133875,6137699,6137955,6137955,6138226,6141763,6142275,6142308,6142531,6142582,6142596,6142598,6142615,6142615,6145618,6146148,6146644,6146709,6186290,6194498,6202691,6203490,6203491,6207330,6207538,6207603,6207861,6208082,6208099,6208114,6211394,6211666,6211701,6211956,6211974,6212146,6212195,6212210,6212214,6212230,6212500,6212502,6215522,6215525,6215747,6216052,6216242,6216291,6216322,6216788,6216819,6216867,6216871,6434816,6447104,6455296,6459392,6479872,6496256,6496256,6512640,6516736,6524928,6537216,6561792,6561792,6565888,6594560,6627328,6627328,6627328,6627328,6631424,6631424,6631424,6635520,6635520,6635520,6647808,6647808,6651904,6664192,6696960,6701056,6705152,6717440,6729728,6729728,6762496,6766592,6766592,6766592,6774784,6774784,6774784,6787072,6787072,6823936,6828032,6828032,6836224,6840320,6840320,6840320,6844416,6844416,6856704,6897664,6905856,6909952,6914048,6922240,6922240,6955008,6955008,6959104,6963200,6967296,6971392,6975488,6979584,6979584,6983680,6983680,6983680,6983680,6991872,7020544,7024640,7028736,7036928,7041024,7049216,7049216,7049216,7061504,7061504,7086080,7090176,7098368,7110656,7118848,7118848,7122944,7155712,7168000,7172096,7180288,7221248,7241728,7499776,7544832,7577600,7581696,7589888,7610368,7655424,7659520,7684096,7684096,7696384,7696384,7704576,7708672,7712768,7716864,7753728,7761920,7766016,7790592,7819264,7823360,7835648,7847936,7856128,7901184,7909376,7909376,7917568,7938048,7974912,7983104,8024064,8028160,8032256,8032256,8044544,8052736,8081408,8089600,8093696,8101888,8110080,8114176,8155136,8167424,8179712,8290304,8310784,8716288,8716288,8716288,8716288,8716288,8716288,8781824,8781824,8781824,8847360,8847360,8912896,8912896,8912896,8912896,8912896,8912896,8912896,8978432,9043968,9043968,9043968,9109504,9175040,9175040,9175040,9175040,9175040,9240576,9240576,9306112,9306112,9306112,9306112,9306112,9306112,9306112,9306112,9306112,9306112],"foul":0,"roy":19.77};
     // value code for a row strength (category + top rank / 15) — same scale as evalReal's v
     const strToV = s => { const c = Math.floor(s), r = Math.round((s - c) * 15); return ((c * 16 + r) * 16 + 8) * 4096; };
-    function fieldWinP(row, v) {
-        const a = FIELD[row];
+    function fieldWinP(row, v, F) {
+        const a = (F || FIELD)[row];
         let lo = 0, hi = a.length;
         while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; }
         let eq = lo;
@@ -1201,9 +1206,11 @@
     }
     // chance my row beats the opponent's: their visible cards when they have some, else the field
     function rowWinP(row, myStr, ctx, v) {
+        const dv = v != null && ctx && ctx.done ? ctx.done[row] : undefined;   // both rows finished: compare exactly
+        if (dv != null) return v > dv ? 1 : v < dv ? 0 : 0.5;
         const op = ctx && ctx.pot && ctx.pot[row];
         if (op) return 1 / (1 + Math.exp(-(myStr - op.est) / 0.45));
-        return fieldWinP(row, v != null ? v : strToV(myStr));
+        return fieldWinP(row, v != null ? v : strToV(myStr), ctx && ctx.field);
     }
     // expected row points including the scoop: +3 for winning all three rows, −3 for losing all three
     function winScoop(pt, pm, pb) {
@@ -1213,16 +1220,19 @@
     function oppContext() {
         const ctx = status('opp');
         ctx.pot = {};
+        ctx.done = {};                                            // their rows that are already finished: exact values
         let any = false;
         ROWS.forEach(row => {
             const ids = state.board.opp[row].filter(x => x != null);
             if (ids.length) any = true;
             ctx.pot[row] = ids.length && !ctx.full ? rowPot(row, ids) : null;
+            if (!ctx.full && ids.length === (row === 'top' ? 3 : 5)) ctx.done[row] = evalRow(ids).v;
         });
         ctx.escSeen = new Set();
         ROWS.forEach(row => state.board.opp[row].forEach(id => id != null && ctx.escSeen.add(id)));
         ctx.escBits = setBits(ctx.escSeen);
-        ctx.pOF = FIELD.foul;
+        ctx.field = state.fl.opp && !any ? FIELD_FL : FIELD;      // hidden Fantasyland board: a much stronger opponent
+        ctx.pOF = ctx.field.foul;
         if (any && !ctx.full) {
             const P = row => ctx.pot[row] || rowPot(row, []);
             const risk = 1 - (1 - foulRisk(P('top'), P('mid'))) * (1 - foulRisk(P('mid'), P('bot')));
@@ -1251,7 +1261,7 @@
         gain += fl;
         const pFoul = 1 - (1 - foulRisk(T, M)) * (1 - foulRisk(M, B));
         const pOF = ctx && ctx.pOF != null ? ctx.pOF : FIELD.foul;
-        return mult * ((1 - pFoul) * (gain + pOF * 6 - (1 - pOF) * FIELD.roy) - pFoul * HP.foulCost) - (mult - 1) * (1 - pFoul) * fl;
+        return mult * ((1 - pFoul) * (gain + pOF * 6 - (1 - pOF) * (ctx && ctx.field || FIELD).roy) - pFoul * HP.foulCost) - (mult - 1) * (1 - pFoul) * fl;
     }
 
     // real score of a finished board
@@ -1297,7 +1307,7 @@
     function scoreEvals(T, M, B, opp, inFL, mult) {
         mult = mult || 1;
         const pOF = opp.full ? (opp.foul ? 1 : 0) : (opp.pOF != null ? opp.pOF : FIELD.foul);
-        const oppRoy = opp.full ? opp.roy : FIELD.roy;
+        const oppRoy = opp.full ? opp.roy : (opp.field || FIELD).roy;
         if (!(B.v >= M.v && M.v >= T.v)) return -mult * (1 - pOF) * (6 + oppRoy);
         const roy = royalty('top', T) + royalty('mid', M) + royalty('bot', B);
         const fl = flValue(T, B, inFL);
@@ -1308,7 +1318,7 @@
     }
     // each Fantasyland earned (stay, plus one in reserve for meeting both stay conditions) is worth a 14-card Fantasyland
     const MODE_FL = { safe: 3, balanced: 6, aggressive: 9 };      // how much each style leans on Fantasyland
-    const flValue = (T, B, inFL) => MODE_FL[state.mode] * (inFL ? flStays(T, B) * FL_VALUE[14] : (FL_VALUE[flEntry(T)] || 0));
+    const flValue = (T, B, inFL) => MODE_FL[state.mode] * (inFL ? flStays(T, B) * FL_STAY : (FL_VALUE[flEntry(T)] || 0));
 
     // every way to put `cards` into the open slots of board b (calls back with them placed)
     function eachAssign(cards, b, i, cb) {
@@ -1556,6 +1566,89 @@
     const bestPlaced = () => [...state.marked].some(id => { const l = locate(id); return l.zone === 'slot' && l.p === 'me' && !state.locked.has(id); });
     const bestVisible = () => bestPlaced() || bestMode() != null;
 
+    // ── my last hand while the opponent still has cards to come: play their finish out ──
+    // Their remaining cards come from the unseen deck; hands before their last are placed by the quick estimate,
+    // their last hand is their best reply to my finished board. Each of my options is scored exactly against
+    // those finishes (rows, scoop, royalties, fouls, and the escalator including the spades they add).
+    const OPP_SIMS = 400;
+    const spadeMask = ids => { let m = 0; for (const id of ids) if (id != null && id < 8) m |= 1 << id; return m; };
+    const runLen = m => { let n = 0; while (n < 8 && (m >> n) & 1) n++; return n; };
+    function oppFinishes(excl) {
+        const ob = {};
+        ROWS.forEach(row => { ob[row] = state.board.opp[row].filter(x => x != null); });
+        const placed = placedCount(ob);
+        if (state.fl.opp || placed === 13 || placed < 5) return null;   // finished, hidden, or too little shown
+        const ex = new Set(excl);
+        const deck = unseenDeck().filter(id => !ex.has(id));
+        const rng = mulberry32((Math.random() * 1e9) | 0);
+        const fctx = { full: false, pot: {}, done: {}, pOF: FIELD.foul, escSeen: new Set(), escBits: 0, field: FIELD };
+        const sims = [];
+        for (let k = 0; k < OPP_SIMS; k++) {
+            let b = copyBoard(ob), n = deck.length, left = 13 - placed;
+            const draw = () => { const i = (rng() * n) | 0, id = deck[i]; deck[i] = deck[n - 1]; deck[n - 1] = id; n--; return id; };
+            while (left > 2 && n >= 3) {
+                const dealt = [draw(), draw(), draw()];
+                let best = -Infinity, bestB = null;
+                eachOption(dealt, 2, b, () => { const v = boardHeuristic(b, false, fctx); if (v > best) { best = v; bestB = copyBoard(b); } });
+                b = bestB; left -= 2;
+            }
+            const dealt = [];
+            for (let i = 0; i < 3 && n > 0; i++) dealt.push(draw());
+            const opts = [];
+            eachOption(dealt, Math.min(left, dealt.length), b, () => {
+                const T = evalRow(b.top), M = evalRow(b.mid), B = evalRow(b.bot);
+                const foul = !(B.v >= M.v && M.v >= T.v);
+                opts.push({ T, M, B, foul, roy: foul ? 0 : royalty('top', T) + royalty('mid', M) + royalty('bot', B),
+                    fl: foul ? 0 : MODE_FL[state.mode] * (FL_VALUE[flEntry(T)] || 0),
+                    mask: spadeMask(b.top.concat(b.mid, b.bot)), tie: T.v + M.v + B.v });
+            });
+            const ok = opts.filter(o => !o.foul);                 // they foul only when they must
+            sims.push(ok.length ? ok : opts);
+        }
+        return sims;
+    }
+    // my score against the simulated finishes: this hand x escalator, plus my Fantasyland
+    function vsSims(T, M, B, mineIds, sims) {
+        const myFoul = !(B.v >= M.v && M.v >= T.v);
+        const myRoy = myFoul ? 0 : royalty('top', T) + royalty('mid', M) + royalty('bot', B);
+        const myMask = spadeMask(mineIds) | spadeMask(state.esc.map((id, i) => id != null ? i : null));
+        let sum = 0;
+        for (const opts of sims) {
+            let bu = -Infinity, bt = -Infinity, mine1 = 0;
+            for (const o of opts) {
+                let n;                                            // their net against me
+                if (o.foul) n = myFoul ? 0 : -(6 + myRoy);
+                else if (myFoul) n = 6 + o.roy;
+                else {
+                    const w = Math.sign(o.T.v - T.v) + Math.sign(o.M.v - M.v) + Math.sign(o.B.v - B.v);
+                    n = w + (w === 3 ? 3 : w === -3 ? -3 : 0) + o.roy - myRoy;
+                }
+                const mult = state.escOn ? 1 + runLen(myMask | o.mask) : 1;
+                const u = mult * n + o.fl;
+                if (u > bu || (u === bu && o.tie > bt)) { bu = u; bt = o.tie; mine1 = -mult * n; }
+            }
+            sum += mine1;
+        }
+        return sum / sims.length + (myFoul ? 0 : flValue(T, B, false));
+    }
+    // null when this isn't my last hand with the opponent unfinished (then the exact solver plays it)
+    function simFinal(fixed, street) {
+        if (state.fl.me || street.length !== 3 || placedCount(fixed) !== 11) return null;
+        const sims = oppFinishes(street);
+        if (!sims) return null;
+        const base = copyBoard(fixed);
+        let best = null;
+        eachOption(street, 2, base, toss => {
+            const T = evalRow(base.top), M = evalRow(base.mid), B = evalRow(base.bot);
+            const v = vsSims(T, M, B, base.top.concat(base.mid, base.bot), sims);
+            const tie = B.v >= M.v && M.v >= T.v ? T.v + M.v + B.v : -1;
+            if (!best || v > best.v || (v === best.v && tie > best.tie)) best = { v, tie, b: copyBoard(base), toss: toss.slice() };
+        });
+        const place = {};
+        ROWS.forEach(row => { place[row] = best.b[row].filter(id => !fixed[row].includes(id)); });
+        return { place, discards: best.toss };
+    }
+
     let solveId = 0;                                      // bumped by Reset: a Best Hand still thinking is dropped
     function runBestHand() {
         if (state.solving) return;
@@ -1581,7 +1674,7 @@
             render();
         };
         setTimeout(() => {
-            if (mode === 'exact') finish(solve(fixed, street));
+            if (mode === 'exact') finish(simFinal(fixed, street) || solve(fixed, street));
             else solvePartial(fixed, street, mode, finish);
         }, 30);
     }
