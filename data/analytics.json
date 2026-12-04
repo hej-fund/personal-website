@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T21:10:20Z",
+  "generated_at": "2026-12-04T00:46:54Z",
   "site_name": "rohanhejmadi.com",
   "days": [
     {
@@ -1495,6 +1495,18 @@
       "uniques": 76,
       "page_views": 80,
       "requests": 3833
+    },
+    {
+      "date": "2026-12-02",
+      "uniques": 86,
+      "page_views": 70,
+      "requests": 461
+    },
+    {
+      "date": "2026-12-03",
+      "uniques": 76,
+      "page_views": 33,
+      "requests": 1493
     }
   ]
 }
